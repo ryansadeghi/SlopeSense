@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if git diff --cached --name-only --diff-filter=ACMR | grep -Ei '(^|/)(\.local/|xcuserdata/|\.env($|\.)|.*\.(p12|p8|mobileprovision|mobiledevicepairing|xcconfig|gpx|fit|pem|key|sqlite|geojson|log)$)'; then
+  echo "Remove local or sensitive files from staging."; exit 1
+fi
+if git diff --cached -U0 --diff-filter=ACMR | grep -Eq '^\+.*(DEVELOPMENT_TEAM *= *[A-Z0-9]{10}|DevelopmentTeam *= *[A-Z0-9]{10}|/Users[/][^/]+/|[[:xdigit:]]{8}-[[:xdigit:]]{16}|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})'; then
+  echo "Possible local device, signing, account or credential data. Review git diff --cached."; exit 1
+fi
