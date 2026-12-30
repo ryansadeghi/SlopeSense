@@ -56,6 +56,9 @@ final class PagingTests: XCTestCase {
       XCTAssertTrue(row.waitForExistence(timeout: 8))
       row.tap()
       XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Resort did not change")
+      switchCamera(name)
+    }
+    func switchCamera(_ name: String) {
       let menu = app.buttons["cameraMenu"].firstMatch
       XCTAssertTrue(menu.waitForExistence(timeout: 5))
       menu.tap()
@@ -66,6 +69,8 @@ final class PagingTests: XCTestCase {
       XCTAssertTrue(menu.label.contains(name), menu.label)
     }
     choose(2, "Stoke-O-Meter")
+    switchCamera("Mystery Peak")
+    switchCamera("Stoke-O-Meter")
     app.buttons["Slopes"].firstMatch.tap()
     XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
     app.buttons["Home"].firstMatch.tap()

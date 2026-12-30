@@ -3,14 +3,19 @@ import WebKit
 
 // A single renderer for the dashboard, including the full-screen presentation.
 // The last frame is keyed by URL, never by a row number shared across resorts.
-@MainActor final class CameraSession: ObservableObject {
+@MainActor final class CameraSession: NSObject, ObservableObject, WKNavigationDelegate {
   private let frames = NSCache<NSURL, UIImage>()
   private(set) var browser: WKWebView?
   private var current: URL?
   private var retry: UUID?
   private var sampler: Task<Void, Never>?
 
-  init() {
+  private var generation = 0
+  private var navigation: WKNavigation?
+  private var committed = false
+
+  override init() {
+    super.init()
     frames.countLimit = 22
     frames.totalCostLimit = 24 * 1024 * 1024
   }
@@ -20,20 +25,17 @@ import WebKit
     if current == url, self.retry == retry, let browser {
       if browser.superview !== host {
         host.attach(browser, poster: nil)
+        if committed { host.reveal() }
       }
       return
     }
-    stop()
-    let config = WKWebViewConfiguration()
-    config.websiteDataStore = .nonPersistent()
-    config.allowsInlineMediaPlayback = true
-    config.allowsPictureInPictureMediaPlayback = false
-    config.mediaTypesRequiringUserActionForPlayback = []
-    let view = WKWebView(frame: host.bounds, configuration: config)
-    view.scrollView.isScrollEnabled = false
-    view.accessibilityIdentifier = "currentPlayer"
-    view.isOpaque = false
-    view.backgroundColor = .black
+    let previous = current
+    generation += 1
+    let token = generation
+    sampler?.cancel()
+    let view = browser ?? makeBrowser()
+    committed = false
+    navigation = nil
     current = url
     self.retry = retry
     browser = view
@@ -42,32 +44,58 @@ import WebKit
       print("Camera opened", camera.name, "with preview", poster != nil)
     #endif
     host.attach(view, poster: poster)
-    let source = url.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
-    let html = """
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>html,body{height:100%;margin:0;background:black}iframe{border:0;width:100%;height:100%}</style>
-      <iframe allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="\(source)"></iframe>
-      """
-    view.loadHTMLString(html, baseURL: URL(string: "https://\(Bundle.main.bundleIdentifier!)/"))
-    sampler = Task { [weak self, weak view] in
-      var attempt = 0
-      while !Task.isCancelled {
-        try? await Task.sleep(nanoseconds: attempt < 10 ? 400_000_000 : 1_000_000_000)
-        guard !Task.isCancelled, let view, let self, self.browser === view else { return }
-        attempt += 1
-        let playing = await view.requestMediaPlaybackState() == .playing
-        guard self.browser === view else { return }
-        // Interactive panorama players may not contain an autoplaying video.
-        if playing || (!view.isLoading && attempt >= 8) || attempt >= 12 {
-          (view.superview as? CameraHost)?.reveal()
+    // Switch directly inside a ready YouTube player when both feeds have
+    // public video IDs. Reload and provider changes always use a new document.
+    if let previous, previous != url, previous.host == "www.youtube.com",
+      url.host == "www.youtube.com",
+      !view.isLoading
+    {
+      Task { [weak self] in
+        guard self?.generation == token else { return }
+        let result = try? await view.callAsyncJavaScript(
+          """
+          if (!window.switchCamera) return false;
+          return window.switchCamera(id);
+          """, arguments: ["id": url.lastPathComponent], in: nil, contentWorld: .page
+        )
+        guard let self, self.generation == token else { return }
+        if result as? Bool == true {
+          self.committed = true
+          #if targetEnvironment(simulator)
+            print("In-place camera switch confirmed", camera.name)
+          #endif
+        } else {
+          self.load(url, in: view)
         }
-        guard !view.isLoading,
-          playing || (attempt >= 8 && url.host?.contains("skaping.com") == true)
-        else { continue }
+      }
+    } else {
+      load(url, in: view)
+    }
+
+    sampler = Task { [weak self, weak view] in
+      let start = CACurrentMediaTime()
+      var revealed = false
+      while !Task.isCancelled {
+        let elapsed = CACurrentMediaTime() - start
+        let delay: UInt64 = revealed ? 1_000_000_000 : (elapsed < 2 ? 80_000_000 : 200_000_000)
+        do { try await Task.sleep(nanoseconds: delay) } catch { return }
+        guard let view, let self, self.generation == token else { return }
+        if !self.committed {
+          if elapsed > 5 { (view.superview as? CameraHost)?.reveal() }
+          continue
+        }
+        let playing = await view.requestMediaPlaybackState() == .playing
+        guard self.generation == token else { return }
+        let panorama = url.host == "www.skaping.com"
+        if !revealed && (playing || (panorama && !view.isLoading) || elapsed >= 4) {
+          (view.superview as? CameraHost)?.reveal()
+          revealed = true
+        }
+        guard revealed, !view.isLoading, playing || panorama else { continue }
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 160
         guard let image = try? await view.takeSnapshot(configuration: config),
-          self.browser === view, let cg = image.cgImage, Self.hasPicture(cg)
+          self.generation == token, let cg = image.cgImage, Self.hasPicture(cg)
         else { continue }
         #if targetEnvironment(simulator)
           if self.frames.object(forKey: url as NSURL) == nil {
@@ -77,6 +105,69 @@ import WebKit
         self.frames.setObject(image, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
       }
     }
+  }
+
+  private func makeBrowser() -> WKWebView {
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    config.allowsInlineMediaPlayback = true
+    config.allowsPictureInPictureMediaPlayback = false
+    config.mediaTypesRequiringUserActionForPlayback = []
+    let view = WKWebView(frame: .zero, configuration: config)
+    view.scrollView.isScrollEnabled = false
+    view.accessibilityIdentifier = "currentPlayer"
+    view.isOpaque = false
+    view.backgroundColor = .black
+    view.navigationDelegate = self
+    return view
+  }
+
+  private func load(_ url: URL, in view: WKWebView) {
+    view.pauseAllMediaPlayback()
+    view.stopLoading()
+    let youtube = url.host == "www.youtube.com"
+    let src = (url.absoluteString + (youtube ? "&enablejsapi=1" : "")).replacingOccurrences(
+      of: "&", with: "&amp;")
+    let api =
+      youtube
+      ? """
+      <script>
+        function onYouTubeIframeAPIReady() {
+          new YT.Player('cam', {events: { onReady: ({target}) => {
+            window.switchCamera = id => {
+              target.mute();
+              target.loadVideoById(id);
+              // Do not reveal the previous stream during the handoff.
+              return new Promise(resolve => {
+                const start = performance.now();
+                const timer = setInterval(() => {
+                  const ready = target.getPlayerState() === YT.PlayerState.PLAYING
+                    && target.getVideoUrl().includes(id);
+                  if (ready || performance.now() - start > 4500) {
+                    clearInterval(timer);
+                    resolve(ready);
+                  }
+                }, 50);
+              });
+            };
+          }}});
+        }
+      </script>
+      <script async src="https://www.youtube.com/iframe_api"></script>
+      """ : ""
+    let html = """
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <style>html,body{height:100%;margin:0;background:black}iframe{border:0;width:100%;height:100%}</style>
+      <iframe id="cam" allow="autoplay; encrypted-media; fullscreen" allowfullscreen src="\(src)"></iframe>
+      \(api)
+      """
+    navigation = view.loadHTMLString(
+      html, baseURL: URL(string: "https://\(Bundle.main.bundleIdentifier!)/"))
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    guard navigation === self.navigation else { return }
+    committed = true
   }
 
   // Some players return a black rectangle for hardware video. Keep an earlier
@@ -101,6 +192,9 @@ import WebKit
   }
 
   func stop() {
+    generation += 1
+    committed = false
+    navigation = nil
     #if targetEnvironment(simulator)
       if browser != nil { print("Closed active camera") }
     #endif
@@ -110,7 +204,6 @@ import WebKit
     browser?.stopLoading()
     browser?.removeFromSuperview()
     browser?.loadHTMLString("", baseURL: nil)
-    browser = nil
     current = nil
   }
 }
@@ -123,7 +216,7 @@ final class CameraHost: UIView {
     reveal()
     view.frame = bounds
     view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    addSubview(view)
+    if view.superview !== self { addSubview(view) }
     preview.frame = bounds
     preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     preview.backgroundColor = .black
