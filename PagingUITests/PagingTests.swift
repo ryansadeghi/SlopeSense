@@ -55,18 +55,24 @@ final class PagingTests: XCTestCase {
       let row = app.buttons["resort-\(resort)"].firstMatch
       XCTAssertTrue(row.waitForExistence(timeout: 8))
       row.tap()
+      XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Resort did not change")
       let menu = app.buttons["cameraMenu"].firstMatch
       XCTAssertTrue(menu.waitForExistence(timeout: 5))
       menu.tap()
       let option = app.buttons[name].firstMatch
       XCTAssertTrue(option.waitForExistence(timeout: 5))
       option.tap()
+      XCTAssertTrue(app.buttons["Reload camera"].firstMatch.waitForNonExistence(timeout: 5))
       XCTAssertTrue(menu.label.contains(name), menu.label)
     }
     choose(2, "Stoke-O-Meter")
+    app.buttons["Slopes"].firstMatch.tap()
+    XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+    app.buttons["Home"].firstMatch.tap()
+    XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
     choose(1, "Gravity")
     choose(3, "Rendezvous Lodge")
-    choose(0, "Eagle Express")
+    choose(0, "Lions Express")
     app.buttons["resort-2"].firstMatch.tap()
     XCTAssertTrue(app.buttons["cameraMenu"].firstMatch.label.contains("Stoke-O-Meter"))
   }

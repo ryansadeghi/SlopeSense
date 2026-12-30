@@ -29,3 +29,7 @@ Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selecte
 ## Navigation
 
 Swipe horizontally on the page or the dock. The selection lens follows page position and settles one page at a time. Vertical gestures stay with each page. Keep the bounded edge resistance and the Reduce Motion alternative. Run the shared SlopeSense scheme's UI tests to check taps, swipes, edge returns and the camera button.
+
+## Camera lifecycle
+
+Use one shared CameraSession for the dashboard and expanded player. Do not preload feeds from favourite rows. Stop playback when the camera leaves the screen, a sheet covers it or the app becomes inactive. Label cached frames while reconnecting. The preview cache is in memory only and must never be serialized with the weather cache or ski log.

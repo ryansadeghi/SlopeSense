@@ -30,6 +30,8 @@ Swipe across a screen or drag the bottom bar to change tabs. On iOS 26 and later
 | [Whistler Blackcomb](https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/mountain-cams.aspx) | 8 | Roundhouse, Rendezvous, 7th Heaven, Glacier Express, Snow Stake, Village, Blackcomb Base and Creekside |
 | [Cypress Mountain](https://www.cypressmountain.com/webcams) | 7 | Eagle, Lions, Sky Chair, Plaza, mid-mountain, base and Nordic |
 
+SlopeSense loads only the camera you’re viewing. When you leave Home or background the app, the player stops. Reopening a camera can show its last usable frame with a **Last view** label while the player connects. These previews live in memory and disappear when the process exits. When a provider blocks frame capture, a loading indicator takes their place.
+
 The resort providers control playback, refresh intervals, ads and availability. Some views are panoramas or snapshots. If the player is offline, use the official link in the camera menu. Weather and camera requests connect directly to third parties.
 
 [Open-Meteo](https://open-meteo.com/) supplies weather estimates at representative elevations. Each bar sums one 24-hour period, ending with the latest complete hour. For lift operations and measured snowfall, check the resort’s report.
@@ -52,7 +54,7 @@ Select the **SlopeSense** scheme, choose an iPhone simulator and press **⌘R**.
 | --- | --- |
 | Dashboard, ski log and preferences | [App.swift](SlopeSense/App.swift) |
 | Resort directory, weather and season calculations | [Model.swift](SlopeSense/Model.swift) |
-| Camera menu and embedded players | [CameraView.swift](SlopeSense/CameraView.swift) |
+| Camera menu and embedded players | [CameraView.swift](SlopeSense/CameraView.swift) · [CameraSession.swift](SlopeSense/CameraSession.swift) |
 | Interactive paging and appearance | [Pager.swift](SlopeSense/Pager.swift) · [Glass.swift](SlopeSense/Glass.swift) · [Design notes](DESIGN.md) |
 
 Run **Product → Test** on a simulator for navigation and camera switching. For the model, paging and renewal checks, run

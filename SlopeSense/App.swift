@@ -32,6 +32,7 @@ struct Dashboard: View {
   @AppStorage("journal") var journal = Data()
   @AppStorage("cache") var cache = Data()
   @State var reports = [Int: Report]()
+  @StateObject private var session = CameraSession()
   @State var tab = 0
   @State var panel: Panel?
   @State var loading = false
@@ -73,7 +74,7 @@ struct Dashboard: View {
     ZStack {
       mountainBackground.ignoresSafeArea()
       MountainPager(tab: $tab, home: home, slopes: slopes, profile: profile)
-    }.foregroundStyle(.white).tint(blue)
+    }.environmentObject(session).foregroundStyle(.white).tint(blue)
       .sheet(item: $panel) { p in
         NavigationStack {
           switch p {
@@ -141,7 +142,9 @@ struct Dashboard: View {
           Button("Offline or incomplete data · Retry") { Task { await refresh() } }.font(.caption)
             .padding(.top, 5)
         }
-        CameraView(resort: mountain, demo: demo).id(mountain.feeds.key).padding(.horizontal, -4)
+        CameraView(
+          resort: mountain, demo: demo, active: tab == 0 && phase == .active && panel == nil
+        ).id(mountain.feeds.key).padding(.horizontal, -4)
           .padding(.top, 17)
         HStack {
           Text("Favourites").font(.title2.bold())
