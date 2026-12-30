@@ -31,3 +31,8 @@ build/
 *.mobiledevicepairing
 __pycache__/
 *.py[cod]
+
+Build/
+Install SlopeSense.command
+generated_images/
+*.xcresult/

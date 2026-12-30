@@ -35,8 +35,12 @@ def now():
 
 def digest():
     h = hashlib.sha256()
-    for file in ("SlopeSense.swift", "SlopeSense.xcodeproj/project.pbxproj"):
-        h.update((ROOT / file).read_bytes())
+    files = [ROOT / "SlopeSense.xcodeproj/project.pbxproj"]
+    files.extend(sorted((ROOT / "SlopeSense").rglob("*")))
+    for file in files:
+        if file.is_file() and not file.name.startswith("."):
+            h.update(str(file.relative_to(ROOT)).encode())
+            h.update(file.read_bytes())
     return h.hexdigest()
 
 def validate(info, profile, udid, old, clock):

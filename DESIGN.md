@@ -1,0 +1,31 @@
+# SlopeSense · Phase 1
+
+[Approved reference](SlopeSense/Reference.png)
+
+Keep the Home hierarchy and visual proportions consistent across revisions. Use the system safe area, a nearly black navy canvas, white SF typography, cool secondary text and sky blue for selection. Keep the forecast and current temperature side by side. Maintain seven aligned day columns and the 1.61 camera aspect ratio. Use a single unboxed favourites list with aligned numeric columns and thin separators. Keep the three season metrics above the floating Home, Slopes and Profile capsule.
+
+Use system menus and sheets, preserve Reduce Motion and Reduce Transparency settings, and keep content scrollable on short screens. Check the smallest and largest available iPhone simulators before changing layout. Compare the design preview at default text size, then verify the live camera with controls both visible and dismissed. Preserve the reference file across future changes.
+
+## Test on iPhone
+
+Open SlopeSense. Pull down to refresh. Tap the chart for timestamps and daily totals. Tap the camera name to switch feeds or reload. Expand for the full player and the official webcam page. Tap a favourite to change mountains. Use + to edit the saved set.
+
+Slopes saves manual ski days on device. Swipe left to delete an entry. The season rolls over July 1 in Vancouver. Profile offers a design preview with sample values and a still photo. Turn preview off for real weather and your log.
+
+## Data
+
+[Open-Meteo](https://open-meteo.com/) supplies modelled conditions at fixed approximate ski elevations. Bars group the last 168 completed hourly snowfall values into seven rolling 24-hour periods. The resort report is authoritative for operations. [Cypress](https://www.cypressmountain.com/webcams) supplies embedded camera links. Availability, ads and playback controls depend on the provider.
+
+## Development
+
+Open SlopeSense.xcodeproj, select an iPhone and run the SlopeSense scheme. Deployment target is iOS 16. For a different developer account change the team and bundle ID. No third-party packages or API keys are required.
+
+Run model checks with `swiftc SlopeSense/Model.swift SlopeSense/PageDrag.swift Tests/main.swift -o /tmp/sstests && /tmp/sstests`. Launch with the argument `-designPreview` for deterministic visual checks.
+
+## Glass controls
+
+Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selected tab, camera controls and add button. The iOS 26 material uses native Liquid Glass. Earlier systems use ultra-thin material. Check Reduce Transparency and Reduce Motion when changing the material or selection animation. Keep all decorative highlights transparent to touches. Compare against the [verified simulator capture](Verification/GlassPreview.png) as well as the approved reference.
+
+## Navigation
+
+Swipe horizontally on the page or the dock. The selection lens follows page position and settles one page at a time. Vertical gestures stay with each page. Keep the bounded edge resistance and the Reduce Motion alternative. Run the shared SlopeSense scheme's UI tests to check taps, swipes, edge returns and the camera button.
