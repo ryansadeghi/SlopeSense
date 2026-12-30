@@ -1,21 +1,73 @@
-# SlopeSense
+<div align="center">
+  <img src="SlopeSense/Assets.xcassets/AppIcon.appiconset/Icon.png" width="80" alt="">
+  <h1>SlopeSense</h1>
+  <p>Check the snow, compare mountain cameras and keep a ski log on your iPhone.</p>
+  <p><strong>SwiftUI</strong> &nbsp; · &nbsp; iOS 16+ &nbsp; · &nbsp; 4 BC resorts &nbsp; · &nbsp; 22 camera views</p>
+</div>
 
-Native SwiftUI ski dashboard for iPhone running iOS 16 or later. Compare conditions at four BC resorts, watch Cypress Mountain cameras and record ski days locally. Snow totals are estimates from Open-Meteo. See [design notes and data sources](DESIGN.md).
+<p align="center">
+  <img src="Verification/Home.png" width="30%" alt="Home showing Mt Seymour and the Mystery Peak camera">
+  <img src="Verification/Slopes.png" width="30%" alt="Slopes showing season totals and ski days">
+  <img src="Verification/Profile.png" width="30%" alt="Profile showing mountain preferences">
+</p>
 
-## Run
+SlopeSense is a working iPhone prototype for skiers around Vancouver and Whistler. Compare recent snowfall before you leave, check visibility on the mountain, then record the day when you get home.
 
-Open SlopeSense.xcodeproj in Xcode 26 or newer. Select the SlopeSense scheme and an iPhone simulator. For a physical phone, select your own development team and a unique bundle identifier in Signing & Capabilities. Keep local signing changes out of commits. Install over the existing app with the same signing team and identifier to retain data.
+## Explore the app
 
-Tap or swipe between Home, Slopes and Profile. Short flicks advance one page. Pulling beyond the first or last screen springs back. Profile includes a design preview with sample data.
+- **Home** — Pick a resort or tap a favourite. Tap the chart for hourly cutoffs and daily snow totals. Open the camera menu to change views, reload a feed or visit the resort’s webcam page. Each mountain remembers its own selection.
+- **Slopes** — Log a date, resort, run count and vertical metres. Totals restart each July 1 in Vancouver. Entries stay on this device. Logging is manual, with no GPS tracking or cloud sync.
+- **Profile** — Choose your mountain, manage favourites or turn on Design preview to inspect the layout with sample values.
 
-## Tests
+Swipe across a screen or drag the bottom bar to change tabs. On iOS 26 and later, the controls use native Liquid Glass. Earlier versions use system materials.
 
-Run Product → Test in Xcode on a simulator for gesture checks. Run the [Swift model checks](DESIGN.md) and `python3 -B -m unittest -v test_renew` for the optional renewal helper.
+## Camera guide
 
-## Optional local renewal
+| Resort and official source | Views | What you can check |
+| --- | ---: | --- |
+| [Mt Seymour](https://mtseymour.ca/the-mountain/todays-conditions-hours) | 2 | Mystery Peak and the Stoke-O-Meter |
+| [Grouse Mountain](https://www.grousemountain.com/web-cams) | 5 | Peak, Gravity, Chalet, Zips and Bear Den |
+| [Whistler Blackcomb](https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/mountain-cams.aspx) | 8 | Roundhouse, Rendezvous, 7th Heaven, Glacier Express, Snow Stake, Village, Blackcomb Base and Creekside |
+| [Cypress Mountain](https://www.cypressmountain.com/webcams) | 7 | Eagle, Lions, Sky Chair, Plaza, mid-mountain, base and Nordic |
 
-Use SkiRenew.command to configure a paired phone locally. Run `python3 renew.py status` for the last recorded profile expiry or `python3 renew.py install` for a manual build and install. Xcode can reuse an existing provisioning profile. Check the expiry and actual launch on the device. Keep this folder stable if scheduling checks. Disable scheduling before changing branches or moving the folder. Never commit provisioning files, device identifiers or local signing settings.
+The resort providers control playback, refresh intervals, ads and availability. Some views are panoramas or snapshots. If the player is offline, use the official link in the camera menu. Weather and camera requests connect directly to third parties.
 
-## Contributing
+[Open-Meteo](https://open-meteo.com/) supplies weather estimates at representative elevations. Each bar sums one 24-hour period, ending with the latest complete hour. For lift operations and measured snowfall, check the resort’s report.
 
-Push changes to a feature branch and open a pull request against main. Use `git config core.hooksPath .githooks` to enable local checks for credentials and device IDs.
+## Run locally
+
+Use Xcode 26 or newer on macOS. No API keys or third-party Swift packages are required.
+
+```sh
+git clone https://github.com/ryansadeghi/SlopeSense.git
+cd SlopeSense
+open SlopeSense.xcodeproj
+```
+
+Select the **SlopeSense** scheme, choose an iPhone simulator and press **⌘R**. For a physical device, choose your team and a unique bundle identifier under **Signing & Capabilities**. Keep both unchanged for subsequent installs to retain local data.
+
+## Development
+
+| Area | Source |
+| --- | --- |
+| Dashboard, ski log and preferences | [App.swift](SlopeSense/App.swift) |
+| Resort directory, weather and season calculations | [Model.swift](SlopeSense/Model.swift) |
+| Camera menu and embedded players | [CameraView.swift](SlopeSense/CameraView.swift) |
+| Interactive paging and appearance | [Pager.swift](SlopeSense/Pager.swift) · [Glass.swift](SlopeSense/Glass.swift) · [Design notes](DESIGN.md) |
+
+Run **Product → Test** on a simulator for navigation and camera switching. For the model, paging and renewal checks, run
+
+```sh
+swiftc SlopeSense/Model.swift SlopeSense/PageDrag.swift Tests/main.swift -o /tmp/slopesense-tests
+/tmp/slopesense-tests
+python3 -B -m unittest -v test_renew
+```
+
+<details>
+<summary>Optional local signing helper</summary>
+
+Use [SkiRenew.command](SkiRenew.command) to configure a paired phone. Run `python3 renew.py status` to see the last recorded profile expiry or `python3 renew.py install` for a manual build and install. Xcode can reuse an existing profile. Verify expiry and launch on the device. Disable scheduling before changing branches or moving the folder.
+
+</details>
+
+Contribute through a feature branch and pull request. Enable the local checks with `git config core.hooksPath .githooks`. Keep signing settings, device identifiers and provisioning files out of commits.

@@ -1,12 +1,13 @@
 import Foundation
 
 struct Resort {
+  let feeds: CameraDirectory
   let name: String, lat: Double, lon: Double, alt: Int
   static let all = [
-    Resort(name: "Cypress Mountain", lat: 49.39, lon: -123.20, alt: 1100),
-    Resort(name: "Grouse Mountain", lat: 49.38, lon: -123.08, alt: 1120),
-    Resort(name: "Mt Seymour", lat: 49.37, lon: -122.95, alt: 1100),
-    Resort(name: "Whistler Blackcomb", lat: 50.09, lon: -122.95, alt: 1650),
+    Resort(feeds: .cypress, name: "Cypress Mountain", lat: 49.39, lon: -123.20, alt: 1100),
+    Resort(feeds: .grouse, name: "Grouse Mountain", lat: 49.38, lon: -123.08, alt: 1120),
+    Resort(feeds: .seymour, name: "Mt Seymour", lat: 49.37, lon: -122.95, alt: 1100),
+    Resort(feeds: .whistler, name: "Whistler Blackcomb", lat: 50.09, lon: -122.95, alt: 1650),
   ]
   var url: URL {
     URL(
@@ -85,13 +86,62 @@ struct Camera {
       string: path.hasPrefix("https")
         ? path : "https://camstreamer.com/embed/" + path + "?playsinline=1&mute=1")!
   }
-  static let all = [
-    Camera(name: "Eagle Express", path: "5e01894243e8115/S-54381"),
-    Camera(name: "Lions Express", path: "Vf8AZVPtzF736tOXxigre1rnVW0GmuzWRx68mvgS"),
-    Camera(name: "Sky Chair", path: "https://www.skaping.com/cypress-mountain/mount-strachan"),
-    Camera(name: "Plaza", path: "eRzI4m4I7DVVaPqHWCVvlHERvHviYEmqOI3yXz3Q"),
-    Camera(name: "Mid-Mountain", path: "T1H8pfEMeTU3MRL2eVrf9tbrNhIEpJ7XWX5hTkhi"),
-    Camera(name: "Base Area", path: "32464c428262159/S-47477"),
-    Camera(name: "Nordic", path: "640e2ad0d403ee0/S-47753"),
-  ]
+}
+struct CameraDirectory {
+  let key: String
+  let page: URL
+  let report: URL
+  let cameras: [Camera]
+  static let cypress = CameraDirectory(
+    key: "camera", page: URL(string: "https://www.cypressmountain.com/webcams")!,
+    report: URL(string: "https://www.cypressmountain.com/mountain-report")!,
+    cameras: [
+      Camera(name: "Eagle Express", path: "5e01894243e8115/S-54381"),
+      Camera(name: "Lions Express", path: "Vf8AZVPtzF736tOXxigre1rnVW0GmuzWRx68mvgS"),
+      Camera(name: "Sky Chair", path: "https://www.skaping.com/cypress-mountain/mount-strachan"),
+      Camera(name: "Plaza", path: "eRzI4m4I7DVVaPqHWCVvlHERvHviYEmqOI3yXz3Q"),
+      Camera(name: "Mid-Mountain", path: "T1H8pfEMeTU3MRL2eVrf9tbrNhIEpJ7XWX5hTkhi"),
+      Camera(name: "Base Area", path: "32464c428262159/S-47477"),
+      Camera(name: "Nordic", path: "640e2ad0d403ee0/S-47753"),
+    ]
+  )
+  static let grouse = CameraDirectory(
+    key: "camera.grouse", page: URL(string: "https://www.grousemountain.com/web-cams")!,
+    report: URL(string: "https://www.grousemountain.com/current_conditions")!,
+    cameras: [
+      Camera(name: "Peak", path: "https://www.skaping.com/grouse-mountain/peak-cam"),
+      Camera(name: "Gravity", path: "https://www.skaping.com/grouse-mountain-gravity-cam/live"),
+      Camera(
+        name: "Chalet", path: "https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_KCRL0000012E"),
+      Camera(name: "Zips", path: "https://www.skaping.com/grouse-mountain/zips-cam/live"),
+      Camera(
+        name: "Bear Den", path: "https://relay.ozolio.com/pub.api?cmd=embed&oid=EMB_WFLP000001BF"),
+    ])
+  static let seymour = CameraDirectory(
+    key: "camera.seymour",
+    page: URL(string: "https://mtseymour.ca/the-mountain/todays-conditions-hours")!,
+    report: URL(string: "https://mtseymour.ca/the-mountain/todays-conditions-hours")!,
+    cameras: [
+      Camera(
+        name: "Mystery Peak",
+        path: "https://www.youtube.com/embed/vLawo-FrBKk?autoplay=1&mute=1&playsinline=1"),
+      Camera(
+        name: "Stoke-O-Meter",
+        path: "https://www.youtube.com/embed/yQdKq9NuEa0?autoplay=1&mute=1&playsinline=1"),
+    ])
+  static let whistler = CameraDirectory(
+    key: "camera.whistler",
+    page: URL(
+      string:
+        "https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/mountain-cams.aspx")!,
+    report: URL(
+      string:
+        "https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/snow-and-weather-report.aspx"
+    )!,
+    cameras: [
+      ("Roundhouse Lodge", "roundhouse"), ("Rendezvous Lodge", "blackcomb"),
+      ("7th Heaven", "7thheaven"), ("Glacier Express", "glacier"), ("Snow Stake", "snowstack"),
+      ("Whistler Village", "villagefitz"), ("Blackcomb Base", "village"),
+      ("Creekside", "creekside"),
+    ].map { Camera(name: $0.0, path: "https://player.brownrice.com/embed/whistler" + $0.1) })
 }

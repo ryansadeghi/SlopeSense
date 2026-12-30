@@ -11,10 +11,11 @@ struct Player: UIViewRepresentable {
     view.scrollView.isScrollEnabled = false
     view.isOpaque = false
     view.backgroundColor = .black
+    let source = camera.url.absoluteString.replacingOccurrences(of: "&", with: "&amp;")
     let html = """
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>body{margin:0;background:black}iframe{border:0;width:100%;height:100%}</style>
-      <iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen src="\(camera.url.absoluteString)"></iframe>
+      <style>html,body{height:100%}body{margin:0;background:black}iframe{border:0;width:100%;height:100%}</style>
+      <iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen src="\(source)"></iframe>
       """
     view.loadHTMLString(html, baseURL: URL(string: "https://\(Bundle.main.bundleIdentifier!)/"))
     return view
@@ -22,27 +23,35 @@ struct Player: UIViewRepresentable {
   func updateUIView(_ view: WKWebView, context: Context) {}
 }
 struct CameraView: View {
-  @AppStorage("camera") var index = 0
+  let resort: Resort
+  @AppStorage private var saved: Int
+  var cameras: [Camera] { resort.feeds.cameras }
+  var index: Int { cameras.indices.contains(saved) ? saved : 0 }
+  init(resort: Resort, demo: Bool) {
+    self.resort = resort
+    self.demo = demo && resort.feeds.key == CameraDirectory.cypress.key
+    _saved = AppStorage(wrappedValue: 0, resort.feeds.key)
+  }
   @State var expanded = false
   @State var retry = UUID()
   let demo: Bool
   var chooser: some View {
     Menu {
-      Picker("Camera", selection: $index) {
-        ForEach(Camera.all.indices, id: \.self) { i in Text(Camera.all[i].name).tag(i) }
+      Picker("Camera", selection: Binding(get: { index }, set: { saved = $0 })) {
+        ForEach(cameras.indices, id: \.self) { i in Text(cameras[i].name).tag(i) }
       }
       Button("Reload camera") { retry = UUID() }
-      Link("Cypress webcams", destination: URL(string: "https://www.cypressmountain.com/webcams")!)
+      Link("\(resort.name) webcams", destination: resort.feeds.page)
     } label: {
       HStack(spacing: 5) {
-        Text(Camera.all[index].name)
+        Text(cameras[index].name).lineLimit(1).minimumScaleFactor(0.75)
         Image(systemName: "chevron.down")
       }.font(.subheadline.weight(.medium)).foregroundStyle(.white)
         .padding(.horizontal, 12).frame(minHeight: 31).alpineGlass().frame(minHeight: 44)
         .contentShape(Rectangle())
-    }
+    }.accessibilityIdentifier("cameraMenu")
   }
-  var player: some View { Player(camera: Camera.all[index]).id("\(index)\(retry)") }
+  var player: some View { Player(camera: cameras[index]).id("\(index)\(retry)") }
   var body: some View {
     Color.black.aspectRatio(1.61, contentMode: .fit).overlay {
       GeometryReader { g in
@@ -94,8 +103,8 @@ struct CameraView: View {
           }.padding(.horizontal)
           player
           Link(
-            "Open Cypress webcams",
-            destination: URL(string: "https://www.cypressmountain.com/webcams")!
+            "Open \(resort.name) webcams",
+            destination: resort.feeds.page
           ).padding(8)
         }.background(Color.black)
       }

@@ -14,7 +14,7 @@ Slopes saves manual ski days on device. Swipe left to delete an entry. The seaso
 
 ## Data
 
-[Open-Meteo](https://open-meteo.com/) supplies modelled conditions at fixed approximate ski elevations. Bars group the last 168 completed hourly snowfall values into seven rolling 24-hour periods. The resort report is authoritative for operations. [Cypress](https://www.cypressmountain.com/webcams) supplies embedded camera links. Availability, ads and playback controls depend on the provider.
+[Open-Meteo](https://open-meteo.com/) supplies modelled conditions at fixed approximate ski elevations. Bars group the last 168 completed hourly snowfall values into seven rolling 24-hour periods. The resort report is authoritative for operations. Each resort supplies its own [official camera links](README.md#camera-guide). Keep each camera preference scoped to the resort and preserve the order of existing feeds when extending the directory. Availability, ads and playback controls depend on the provider.
 
 ## Development
 
@@ -24,7 +24,7 @@ Run model checks with `swiftc SlopeSense/Model.swift SlopeSense/PageDrag.swift T
 
 ## Glass controls
 
-Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selected tab, camera controls and add button. The iOS 26 material uses native Liquid Glass. Earlier systems use ultra-thin material. Check Reduce Transparency and Reduce Motion when changing the material or selection animation. Keep all decorative highlights transparent to touches. Compare against the [verified simulator capture](Verification/GlassPreview.png) as well as the approved reference.
+Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selected tab, camera controls and add button. The iOS 26 material uses native Liquid Glass. Earlier systems use ultra-thin material. Check Reduce Transparency and Reduce Motion when changing the material or selection animation. Use the same navy background on all three tabs, including behind lists and navigation headers. Let the system draw reflections. Keep the moving selection flat so it reads as part of the dock. Compare against the [Home capture](Verification/Home.png), [Slopes](Verification/Slopes.png) and [Profile](Verification/Profile.png).
 
 ## Navigation
 

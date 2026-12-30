@@ -1,11 +1,24 @@
 import SwiftUI
 
 @main struct SlopeSenseApp: App {
-  var body: some Scene { WindowGroup { Dashboard().preferredColorScheme(.dark) } }
+  private let store: UserDefaults = {
+    #if targetEnvironment(simulator)
+      if ProcessInfo.processInfo.arguments.contains("-isolatedUITest") {
+        let suite = "SlopeSense.UITests"
+        let testStore = UserDefaults(suiteName: suite)!
+        testStore.removePersistentDomain(forName: suite)
+        return testStore
+      }
+    #endif
+    return .standard
+  }()
+  var body: some Scene {
+    WindowGroup { Dashboard().defaultAppStorage(store).preferredColorScheme(.dark) }
+  }
 }
 let blue = Color(red: 0.38, green: 0.7, blue: 1)
 let muted = Color(red: 0.77, green: 0.79, blue: 0.85)
-let reportLink = URL(string: "https://www.cypressmountain.com/mountain-report")!
+
 enum Panel: String, Identifiable {
   case favourites = "Favourites"
   case log = "Log a day"
@@ -28,6 +41,7 @@ struct Dashboard: View {
   var demo: Bool { preview || ProcessInfo.processInfo.arguments.contains("-designPreview") }
   var entries: [Day] { (try? JSONDecoder().decode([Day].self, from: journal)) ?? [] }
   var season: [Day] { entries.filter { Day.season($0.date) == Day.season(Date()) } }
+  var mountain: Resort { Resort.all[selected] }
   var others: [Int] { Resort.all.indices.filter { $0 != selected && favourites & (1 << $0) != 0 } }
   func weather(_ i: Int) -> Report? { demo ? Report.samples[i] : reports[i] }
   func refresh() async {
@@ -57,7 +71,7 @@ struct Dashboard: View {
   }
   var body: some View {
     ZStack {
-      Color(red: 0.057, green: 0.063, blue: 0.10).ignoresSafeArea()
+      mountainBackground.ignoresSafeArea()
       MountainPager(tab: $tab, home: home, slopes: slopes, profile: profile)
     }.foregroundStyle(.white).tint(blue)
       .sheet(item: $panel) { p in
@@ -81,9 +95,11 @@ struct Dashboard: View {
                   Image(systemName: favourites & (1 << i) > 0 ? "star.fill" : "star")
                 }
               }
-            }.navigationTitle(p.rawValue).toolbar { Button("Done") { panel = nil } }
+            }.mountainList().navigationTitle(p.rawValue).toolbar { Button("Done") { panel = nil } }
           case .weather:
-            details.navigationTitle(p.rawValue).toolbar { Button("Done") { panel = nil } }
+            details.mountainList().navigationTitle(p.rawValue).toolbar {
+              Button("Done") { panel = nil }
+            }
           }
         }.presentationDetents([.medium, .large])
       }
@@ -112,8 +128,8 @@ struct Dashboard: View {
               Circle().fill(.mint).frame(width: 7, height: 7)
               Text("Open").font(.subheadline).foregroundStyle(muted)
             }
-          } else if selected == 0 {
-            Link("Report ↗", destination: reportLink).font(.subheadline)
+          } else {
+            Link("Report ↗", destination: mountain.feeds.report).font(.subheadline)
           }
         }.lineLimit(1).minimumScaleFactor(0.72)
         Button {
@@ -125,11 +141,8 @@ struct Dashboard: View {
           Button("Offline or incomplete data · Retry") { Task { await refresh() } }.font(.caption)
             .padding(.top, 5)
         }
-        if selected == 0 {
-          CameraView(demo: demo).padding(.horizontal, -4).padding(.top, 17)
-        } else {
-          Button("View Cypress cameras") { selected = 0 }.padding(.vertical)
-        }
+        CameraView(resort: mountain, demo: demo).id(mountain.feeds.key).padding(.horizontal, -4)
+          .padding(.top, 17)
         HStack {
           Text("Favourites").font(.title2.bold())
           Spacer()
@@ -163,7 +176,7 @@ struct Dashboard: View {
                 Text("cm").font(.subheadline).foregroundStyle(muted)
               }.frame(width: 80, alignment: .trailing)
             }.font(.headline).frame(minHeight: 34).contentShape(Rectangle())
-          }.buttonStyle(.plain)
+          }.buttonStyle(.plain).accessibilityIdentifier("resort-\(i)")
           if i != others.last { Divider() }
         }
         if others.isEmpty {
@@ -259,9 +272,10 @@ struct Dashboard: View {
         Section("This season") {
           stats.padding(.vertical, 6)
           Button("Log a day") { panel = .log }.disabled(demo)
-        }
+        }.listRowBackground(mountainRow)
         if demo {
-          Text("Turn off Design preview in Profile to log your own days.")
+          Text("Turn off Design preview in Profile to log your own days.").listRowBackground(
+            mountainRow)
         } else {
           Section("Ski days") {
             if entries.isEmpty {
@@ -278,16 +292,15 @@ struct Dashboard: View {
               items.remove(atOffsets: indices)
               journal = (try? JSONEncoder().encode(items)) ?? journal
             }
-          }
+          }.listRowBackground(mountainRow)
         }
-        Section("Cypress Mountain") {
-          Link("Mountain report and lift status", destination: reportLink)
+        Section(mountain.name) {
+          Link("Mountain report", destination: mountain.feeds.report)
           Button("View cameras") {
-            selected = 0
             withAnimation(reduced ? nil : MountainMotion.snap) { tab = 0 }
           }
-        }
-      }.navigationTitle("Slopes")
+        }.listRowBackground(mountainRow)
+      }.mountainList().navigationTitle("Slopes")
     }
   }
   var profile: some View {
@@ -307,14 +320,14 @@ struct Dashboard: View {
           Text(
             "Preview uses sample conditions, camera artwork and season totals. Expand the camera to open the real feed."
           ).font(.footnote).foregroundStyle(muted)
-        }
+        }.listRowBackground(mountainRow)
         Section("SlopeSense") {
           Text("Ski days are stored on this iPhone. The season starts July 1.")
           Link("Weather data by Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
           Link(
-            "Cypress webcams", destination: URL(string: "https://www.cypressmountain.com/webcams")!)
-        }
-      }.navigationTitle("Profile")
+            "\(mountain.name) webcams", destination: mountain.feeds.page)
+        }.listRowBackground(mountainRow)
+      }.mountainList().navigationTitle("Profile")
     }
   }
 }
@@ -333,7 +346,7 @@ struct DayEditor: View {
       DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
       TextField("Runs", text: $runs).keyboardType(.numberPad)
       TextField("Vertical metres", text: $vertical).keyboardType(.numberPad)
-    }.navigationTitle("Log a day").navigationBarTitleDisplayMode(.inline).toolbar {
+    }.mountainList().navigationTitle("Log a day").navigationBarTitleDisplayMode(.inline).toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
       ToolbarItem(placement: .confirmationAction) {
         Button("Save") {
