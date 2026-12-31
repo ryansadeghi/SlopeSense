@@ -156,6 +156,7 @@ extension PagingTests {
       let terrain = app.otherElements["terrainMap"].firstMatch
       XCTAssertTrue(terrain.waitForExistence(timeout: 12))
       app.buttons["Expand ride panel"].firstMatch.tap()
+      XCTAssertTrue(app.buttons["Collapse ride panel"].firstMatch.waitForExistence(timeout: 5))
       app.buttons["Start ride"].firstMatch.tap()
       let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
       let allow = system.buttons["Allow While Using App"].firstMatch
