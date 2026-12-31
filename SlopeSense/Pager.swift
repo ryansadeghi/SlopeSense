@@ -12,6 +12,7 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
   let slopes: Slopes
   let profile: Profile
   @Environment(\.accessibilityReduceMotion) private var reduced
+  @StateObject private var mapTouches = MapTouches()
   @State private var drag = PageDrag()
   @GestureState private var tracking = false
 
@@ -30,7 +31,8 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
       .frame(width: width, alignment: .leading)
       .clipped()
       .contentShape(Rectangle())
-      .simultaneousGesture(pan(span: width))
+      .environmentObject(mapTouches)
+      .simultaneousGesture(pan(span: width, page: true))
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { dock }
     .onChange(of: tracking) { active in
@@ -40,10 +42,11 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
     }
   }
 
-  private func pan(span: CGFloat) -> some Gesture {
+  private func pan(span: CGFloat, page: Bool = false) -> some Gesture {
     DragGesture(minimumDistance: 12, coordinateSpace: .global)
       .updating($tracking) { _, active, _ in active = true }
       .onChanged { value in
+        if page && tab == 1 && mapTouches.contains(value.startLocation) { return }
         if drag.horizontal == nil {
           drag.horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
         }
@@ -52,6 +55,7 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
           tab: tab, delta: -value.translation.width / span, reduced: reduced)
       }
       .onEnded { value in
+        if page && tab == 1 && mapTouches.contains(value.startLocation) { return }
         guard abs(value.translation.width) > abs(value.translation.height) * 1.2 else {
           withAnimation(reduced ? nil : MountainMotion.snap) { drag = PageDrag() }
           return

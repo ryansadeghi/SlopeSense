@@ -46,3 +46,13 @@ To compare switching times, measure from the call to `CameraSession.show` until 
 | Cypress · Eagle / Lions | 2.10 s | 0.46 s |
 
 These are small simulator samples against live servers. The metric includes the app’s loading overlay and excludes opening the menu. It does not measure first decoded frame, stream delay relative to the mountain, or performance on a physical device.
+
+## Trails and recorded rides
+
+Slopes uses a native MapKit view. Drag inside the map to pan, pinch for names and use the scope to reset. Swipe elsewhere or on the dock to switch pages. Green circles cover novice and easy, blue squares intermediate, black diamonds advanced, purple double diamonds expert, and grey covers unrated or freeride segments. Check signs and resort reports for actual openings.
+
+The app ships compact extracts of operating downhill line features from the 30 December 2026 [OpenSkiMap runs export](https://tiles.openskimap.org/geojson/runs.geojson). Trail data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The four JSON extracts in SlopeSense are distributed under that license. Refresh from the repository root with `python3 Tools/trails.py /path/to/runs.geojson`. Keep the full export outside the repository. The app decodes each selected resort once, groups paths by grade and displays labels at close zoom. Basemap tiles use MapKit and may require internet.
+
+Choose a mountain before starting. The app only starts GPS after Start ride and requests precise When In Use access. Pause and Finish stop updates. Ride duration excludes pauses. Total GPS distance and average speed include lifts. A run begins at 12 m of descent and resets after 20 m of climbing. These are estimates. Pauses and gaps over 25 seconds break the line. First fix, every five new points, leaving the foreground, pause and finish checkpoint to Application Support. Relaunching after interruption shows the last checkpoint as a saved ride. Swipe a ride to delete its route and summary. Manual and recorded entries share Vancouver calendar days in the season count.
+
+Run `swiftc SlopeSense/Model.swift SlopeSense/Ride.swift Tests/Rides/main.swift -o /tmp/ridechecks && /tmp/ridechecks`. For a field check, verify GPS acquisition, screen lock, pause and resume, then finish and reopen the saved route after relaunch.

@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 final class PagingTests: XCTestCase {
@@ -82,3 +83,55 @@ final class PagingTests: XCTestCase {
     XCTAssertTrue(app.buttons["cameraMenu"].firstMatch.label.contains("Stoke-O-Meter"))
   }
 }
+
+extension PagingTests {
+  func testTrailMap() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-isolatedUITest", "-openSlopes"]
+    app.launch()
+    let expand = app.buttons["Expand trail map"].firstMatch
+    XCTAssertTrue(expand.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Start ride"].firstMatch.exists)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.36)).press(
+      forDuration: 0.15,
+      thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.36)))
+    XCTAssertTrue(app.buttons["Slopes"].firstMatch.isSelected)
+    expand.tap()
+    XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["Done"].firstMatch.tap()
+    XCTAssertTrue(expand.waitForExistence(timeout: 5))
+  }
+}
+
+#if targetEnvironment(simulator)
+  extension PagingTests {
+    @available(iOS 17.0, *)
+    func testRecordRide() {
+      continueAfterFailure = false
+      let app = XCUIApplication()
+      app.launchArguments = ["-isolatedUITest", "-openSlopes"]
+      let device = XCUIDevice.shared
+      let original = device.location
+      defer { device.location = original }
+      device.location = XCUILocation(location: CLLocation(latitude: 49.39, longitude: -123.2))
+      app.launch()
+      let start = app.buttons["Start ride"].firstMatch
+      XCTAssertTrue(start.waitForExistence(timeout: 10))
+      start.tap()
+      let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+      let allow = system.buttons["Allow While Using App"].firstMatch
+      if allow.waitForExistence(timeout: 4) { allow.tap() }
+      device.location = XCUILocation(location: CLLocation(latitude: 49.3901, longitude: -123.2))
+      XCTAssertTrue(app.buttons["Show my position"].firstMatch.waitForExistence(timeout: 12))
+      app.buttons["Pause"].firstMatch.tap()
+      app.buttons["Resume"].firstMatch.tap()
+      app.buttons["Finish"].firstMatch.tap()
+      app.buttons["Finish & save"].firstMatch.tap()
+      XCTAssertTrue(start.waitForExistence(timeout: 5))
+      let ride = app.buttons.matching(NSPredicate(format: "label CONTAINS 'km/h top'")).firstMatch
+      XCTAssertTrue(ride.waitForExistence(timeout: 5))
+      ride.tap()
+      XCTAssertTrue(app.staticTexts["Recorded route"].firstMatch.waitForExistence(timeout: 8))
+    }
+  }
+#endif
