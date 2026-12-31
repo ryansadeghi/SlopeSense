@@ -59,7 +59,10 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
         let target = PageDrag.destination(
           tab: tab, delta: -value.translation.width / span,
           projected: -value.predictedEndTranslation.width / span)
-        withAnimation(reduced ? nil : MountainMotion.snap) { drag = PageDrag(); tab = target }
+        withAnimation(reduced ? nil : MountainMotion.snap) {
+          drag = PageDrag()
+          tab = target
+        }
       }
   }
 
@@ -85,7 +88,7 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
                   .fontWeight(highlight == i ? .semibold : .regular)
               }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 .foregroundStyle(highlight == i ? blue : muted).contentShape(Rectangle())
-            }.accessibilityAddTraits(tab == i ? .isSelected : [])
+            }.buttonStyle(.plain).accessibilityAddTraits(tab == i ? .isSelected : [])
           }
         }
       }.contentShape(Rectangle()).highPriorityGesture(pan(span: step))

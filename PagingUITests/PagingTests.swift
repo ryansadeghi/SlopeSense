@@ -2,8 +2,9 @@ import XCTest
 
 final class PagingTests: XCTestCase {
   func testPaging() {
+    continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["-designPreview", "-selected", "0"]
+    app.launchArguments = ["-designPreview", "-isolatedUITest"]
     app.launch()
     func point(_ x: Double, _ y: Double) -> XCUICoordinate {
       app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
@@ -11,7 +12,7 @@ final class PagingTests: XCTestCase {
     func check(_ name: String) {
       let button = app.buttons[name].firstMatch
       XCTAssertTrue(button.waitForExistence(timeout: 5))
-      XCTAssertTrue(button.isSelected, "Expected " + name)
+      XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 3), "Expected " + name)
       let shot = XCTAttachment(screenshot: app.screenshot())
       shot.name = name
       shot.lifetime = .keepAlways
@@ -43,5 +44,41 @@ final class PagingTests: XCTestCase {
     check("Home")
     app.buttons["Expand camera"].firstMatch.tap()
     XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
+  }
+
+  func testResortCameras() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-isolatedUITest"]
+    app.launch()
+    func choose(_ resort: Int, _ name: String) {
+      let row = app.buttons["resort-\(resort)"].firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 8))
+      row.tap()
+      XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Resort did not change")
+      switchCamera(name)
+    }
+    func switchCamera(_ name: String) {
+      let menu = app.buttons["cameraMenu"].firstMatch
+      XCTAssertTrue(menu.waitForExistence(timeout: 5))
+      menu.tap()
+      let option = app.buttons[name].firstMatch
+      XCTAssertTrue(option.waitForExistence(timeout: 5))
+      option.tap()
+      XCTAssertTrue(app.buttons["Reload camera"].firstMatch.waitForNonExistence(timeout: 5))
+      XCTAssertTrue(menu.label.contains(name), menu.label)
+    }
+    choose(2, "Stoke-O-Meter")
+    switchCamera("Mystery Peak")
+    switchCamera("Stoke-O-Meter")
+    app.buttons["Slopes"].firstMatch.tap()
+    XCTAssertTrue(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+    app.buttons["Home"].firstMatch.tap()
+    XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10))
+    choose(1, "Gravity")
+    choose(3, "Rendezvous Lodge")
+    choose(0, "Lions Express")
+    app.buttons["resort-2"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["cameraMenu"].firstMatch.label.contains("Stoke-O-Meter"))
   }
 }

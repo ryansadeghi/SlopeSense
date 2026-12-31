@@ -14,7 +14,7 @@ Slopes saves manual ski days on device. Swipe left to delete an entry. The seaso
 
 ## Data
 
-[Open-Meteo](https://open-meteo.com/) supplies modelled conditions at fixed approximate ski elevations. Bars group the last 168 completed hourly snowfall values into seven rolling 24-hour periods. The resort report is authoritative for operations. [Cypress](https://www.cypressmountain.com/webcams) supplies embedded camera links. Availability, ads and playback controls depend on the provider.
+[Open-Meteo](https://open-meteo.com/) supplies modelled conditions at fixed approximate ski elevations. Bars group the last 168 completed hourly snowfall values into seven rolling 24-hour periods. The resort report is authoritative for operations. Each resort supplies its own [official camera links](README.md#camera-guide). Keep each camera preference scoped to the resort and preserve the order of existing feeds when extending the directory. Availability, ads and playback controls depend on the provider.
 
 ## Development
 
@@ -24,8 +24,25 @@ Run model checks with `swiftc SlopeSense/Model.swift SlopeSense/PageDrag.swift T
 
 ## Glass controls
 
-Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selected tab, camera controls and add button. The iOS 26 material uses native Liquid Glass. Earlier systems use ultra-thin material. Check Reduce Transparency and Reduce Motion when changing the material or selection animation. Keep all decorative highlights transparent to touches. Compare against the [verified simulator capture](Verification/GlassPreview.png) as well as the approved reference.
+Use the shared AlpineGlass modifier in Glass.swift for the floating bar, selected tab, camera controls and add button. The iOS 26 material uses native Liquid Glass. Earlier systems use ultra-thin material. Check Reduce Transparency and Reduce Motion when changing the material or selection animation. Use the same navy background on all three tabs, including behind lists and navigation headers. Let the system draw reflections. Keep the moving selection flat so it reads as part of the dock. Compare against the [Home capture](Verification/Home.png), [Slopes](Verification/Slopes.png) and [Profile](Verification/Profile.png).
 
 ## Navigation
 
 Swipe horizontally on the page or the dock. The selection lens follows page position and settles one page at a time. Vertical gestures stay with each page. Keep the bounded edge resistance and the Reduce Motion alternative. Run the shared SlopeSense scheme's UI tests to check taps, swipes, edge returns and the camera button.
+
+## Camera lifecycle
+
+Use one shared CameraSession for the dashboard and expanded player. Do not preload feeds from favourite rows. Stop playback when the camera leaves the screen, a sheet covers it or the app becomes inactive. Label cached frames while reconnecting. The preview cache is in memory only and must never be serialized with the weather cache or ski log.
+
+### Switching performance
+
+Keep the ephemeral WebKit renderer warm between selections. When a feed changes, invalidate in-flight playback checks and snapshots before reusing it. A direct YouTube-to-YouTube switch waits for the player to report the requested video and a playing state. When the player API is unavailable, reload through the official embed. CamStreamer and panorama links always use their provider URLs.
+
+To compare switching times, measure from the call to `CameraSession.show` until the connecting overlay disappears. Alternate two cameras six times after the first load, with a 1.2-second pause after each begins playing. Time the initial load separately. Verify playback as well as overlay removal. In this iPhone 17 Pro simulator run, both pairs reported playback on every switch.
+
+| Feed pair | Median before | Median after |
+| --- | ---: | ---: |
+| Mt Seymour · Mystery Peak / Stoke-O-Meter | 1.96 s | 0.43 s |
+| Cypress · Eagle / Lions | 2.10 s | 0.46 s |
+
+These are small simulator samples against live servers. The metric includes the app’s loading overlay and excludes opening the menu. It does not measure first decoded frame, stream delay relative to the mountain, or performance on a physical device.

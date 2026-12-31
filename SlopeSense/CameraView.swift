@@ -1,48 +1,40 @@
 import SwiftUI
-import WebKit
 
-struct Player: UIViewRepresentable {
-  let camera: Camera
-  func makeUIView(context: Context) -> WKWebView {
-    let config = WKWebViewConfiguration()
-    config.allowsInlineMediaPlayback = true
-    config.mediaTypesRequiringUserActionForPlayback = []
-    let view = WKWebView(frame: .zero, configuration: config)
-    view.scrollView.isScrollEnabled = false
-    view.isOpaque = false
-    view.backgroundColor = .black
-    let html = """
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>body{margin:0;background:black}iframe{border:0;width:100%;height:100%}</style>
-      <iframe allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen src="\(camera.url.absoluteString)"></iframe>
-      """
-    view.loadHTMLString(html, baseURL: URL(string: "https://\(Bundle.main.bundleIdentifier!)/"))
-    return view
-  }
-  func updateUIView(_ view: WKWebView, context: Context) {}
-}
 struct CameraView: View {
-  @AppStorage("camera") var index = 0
+  let active: Bool
+  @State private var visible = true
+  let resort: Resort
+  @AppStorage private var saved: Int
+  var cameras: [Camera] { resort.feeds.cameras }
+  var index: Int { cameras.indices.contains(saved) ? saved : 0 }
+  init(resort: Resort, demo: Bool, active: Bool) {
+    self.active = active
+    self.resort = resort
+    self.demo = demo && resort.feeds.key == CameraDirectory.cypress.key
+    _saved = AppStorage(wrappedValue: 0, resort.feeds.key)
+  }
   @State var expanded = false
   @State var retry = UUID()
   let demo: Bool
   var chooser: some View {
     Menu {
-      Picker("Camera", selection: $index) {
-        ForEach(Camera.all.indices, id: \.self) { i in Text(Camera.all[i].name).tag(i) }
+      Picker("Camera", selection: Binding(get: { index }, set: { saved = $0 })) {
+        ForEach(cameras.indices, id: \.self) { i in Text(cameras[i].name).tag(i) }
       }
       Button("Reload camera") { retry = UUID() }
-      Link("Cypress webcams", destination: URL(string: "https://www.cypressmountain.com/webcams")!)
+      Link("\(resort.name) webcams", destination: resort.feeds.page)
     } label: {
       HStack(spacing: 5) {
-        Text(Camera.all[index].name)
+        Text(cameras[index].name).lineLimit(1).minimumScaleFactor(0.75)
         Image(systemName: "chevron.down")
       }.font(.subheadline.weight(.medium)).foregroundStyle(.white)
         .padding(.horizontal, 12).frame(minHeight: 31).alpineGlass().frame(minHeight: 44)
         .contentShape(Rectangle())
-    }
+    }.accessibilityIdentifier("cameraMenu")
   }
-  var player: some View { Player(camera: Camera.all[index]).id("\(index)\(retry)") }
+  @ViewBuilder var player: some View {
+    if active { Player(camera: cameras[index], retry: retry) } else { Color.black }
+  }
   var body: some View {
     Color.black.aspectRatio(1.61, contentMode: .fit).overlay {
       GeometryReader { g in
@@ -56,7 +48,7 @@ struct CameraView: View {
               .offset(x: -g.size.width * 114 / 535, y: -g.size.height * 514 / 333)
               .accessibilityHidden(true)
           }
-        } else if !expanded {
+        } else if !expanded && visible {
           player
         }
         VStack {
@@ -83,6 +75,9 @@ struct CameraView: View {
             }.accessibilityLabel("Expand camera")
           }
         }.padding(7)
+          .onChange(of: g.frame(in: .global)) { rect in
+            visible = rect.intersects(UIScreen.main.bounds)
+          }
       }
     }.clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
       .fullScreenCover(isPresented: $expanded) {
@@ -94,8 +89,8 @@ struct CameraView: View {
           }.padding(.horizontal)
           player
           Link(
-            "Open Cypress webcams",
-            destination: URL(string: "https://www.cypressmountain.com/webcams")!
+            "Open \(resort.name) webcams",
+            destination: resort.feeds.page
           ).padding(8)
         }.background(Color.black)
       }
