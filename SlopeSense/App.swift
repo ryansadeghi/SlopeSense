@@ -317,7 +317,7 @@ struct Dashboard: View {
               } else {
                 Color.clear
               }
-            }.frame(height: 340)
+            }.frame(height: recorder.meter == nil ? 448 : 330)
             if !demo || recorder.meter != nil {
               RecordingControls(recorder: recorder, resort: selected)
             }
@@ -399,6 +399,9 @@ struct Dashboard: View {
         Section("SlopeSense") {
           Text(
             "Ride routes stay on this iPhone. GPS estimates include lifts and traverses. Other trails include unrated and freeride terrain. Check posted signs and resort reports for closures."
+          )
+          Text(
+            "Terrain via Mapzen and Natural Resources Canada. Contains information licensed under the Open Government Licence – Canada. Distances and elevation profiles are estimates for mapped segments."
           )
           Link("Trail data · OpenSkiMap", destination: URL(string: "https://openskimap.org/")!)
           Text("Ski days are stored on this iPhone. The season starts July 1.")

@@ -36,12 +36,12 @@ enum Grade: String, CaseIterable {
   }
 }
 
-private struct Trail: Decodable {
+struct Trail: Decodable {
   let name, grade: String
   let points: [[Double]]
 }
 
-private actor TrailCache {
+actor TrailCache {
   static let shared = TrailCache()
   private var cache = [String: [Trail]]()
   func load(_ name: String) throws -> [Trail] {
@@ -73,8 +73,8 @@ struct TrailMap: UIViewRepresentable {
     map.preferredConfiguration = config
     map.overrideUserInterfaceStyle = .light
     map.showsScale = true
-    map.isPitchEnabled = false
-    map.isRotateEnabled = false
+    map.isPitchEnabled = true
+    map.isRotateEnabled = true
     return map
   }
   func updateUIView(_ map: MKMapView, context: Context) {

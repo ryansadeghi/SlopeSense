@@ -1,4 +1,5 @@
 import SwiftUI
+import simd
 
 // List rows can swallow preference keys. Read the actual visible map bounds
 // when a drag starts, including after scrolling or pushing a ride detail.
@@ -17,31 +18,104 @@ struct MountainMap: View {
   var points: [TrackPoint] = []
   var live = false
   var expanded = false
+  var initialSelection: Int?
+  var initialStandard = false
   @State private var full = false
   @State private var reset = 0
   @State private var follow = false
 
+  @State private var relief: Relief?
+  @State private var selected: Int?
+  @State private var standard = false
+  @State private var unavailable = false
+  @State private var searching = false
+  @State private var query = ""
+  @State private var grade: String?
+  var terrain: Bool { !standard && !unavailable }
   var body: some View {
     VStack(spacing: 8) {
-      TrailMap(resort: resort, points: points, live: live, recenter: reset, follow: follow)
-        .overlay(alignment: .topTrailing) {
-          VStack(spacing: 6) {
-            if !expanded {
-              action("Expand trail map", "arrow.up.left.and.arrow.down.right") { full = true }
+      ZStack {
+        if !terrain {
+          TrailMap(resort: resort, points: points, live: live, recenter: reset, follow: follow)
+        } else if let relief {
+          TerrainView(
+            relief: relief, resort: resort, points: points, reset: reset, locate: follow,
+            selection: $selected, unavailable: $unavailable
+          ).id(resort)
+        } else {
+          mountainRow.overlay { ProgressView() }
+        }
+      }
+      .overlay(alignment: .topLeading) {
+        if !unavailable {
+          HStack(spacing: 6) {
+            Button {
+              selected = nil
+              standard.toggle()
+            } label: {
+              Label(terrain ? "3D" : "Map", systemImage: terrain ? "mountain.2.fill" : "map.fill")
+                .font(.subheadline.bold()).padding(.horizontal, 15).frame(height: 44)
+                .background(mountainRow.opacity(0.91), in: Capsule())
+            }.buttonStyle(.plain).accessibilityLabel(
+              terrain ? "Switch to Apple Maps" : "Show 3D terrain")
+            if terrain && relief != nil {
+              action("Find trails and lifts", "magnifyingglass") { searching = true }
             }
-            action("Fit map", "scope") {
-              follow = false
+          }.padding(10)
+        }
+      }
+      .overlay(alignment: .topTrailing) {
+        VStack(spacing: 6) {
+          if !expanded {
+            action("Expand trail map", "arrow.up.left.and.arrow.down.right") { full = true }
+          }
+          action("Fit map", "scope") {
+            selected = nil
+            follow = false
+            reset += 1
+          }
+          if live && !points.isEmpty {
+            action("Show my position", "location.fill") {
+              if let last = points.last, let relief {
+                let p = relief.point(last)
+                if max(abs(p.x), abs(p.y)) > Float(relief.area.width) * 0.39 { standard = true }
+              }
+              selected = nil
+              follow = true
               reset += 1
             }
-            if live && !points.isEmpty {
-              action("Show my position", "location.fill") {
-                follow = true
-                reset += 1
+          }
+        }.padding(10)
+      }
+      .overlay(alignment: .bottom) {
+        if let relief, let selected, relief.features.indices.contains(selected) {
+          let item = relief.features[selected]
+          HStack {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(item.name).font(.headline).lineLimit(2)
+              Text("\(item.level)  ·  \(Int(item.length)) m  ·  \(Int(item.vertical)) m vertical")
+                .font(.caption.weight(.medium)).foregroundStyle(muted)
+              if expanded {
+                ElevationChart(feature: item).frame(height: 56).padding(.vertical, 6)
               }
             }
-          }.padding(9)
+            Spacer()
+            Button {
+              self.selected = nil
+            } label: {
+              Image(systemName: "xmark.circle.fill").font(.title2).frame(width: 44, height: 44)
+            }.buttonStyle(.plain).accessibilityLabel("Close details")
+          }.padding(.leading, 14).padding(.vertical, 9)
+            .background(mountainBackground.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
+            .padding(10)
+        } else if terrain {
+          Text("Tap a trail  ·  Two fingers to tilt or rotate")
+            .font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
+            .background(mountainRow.opacity(0.88), in: Capsule()).padding(.bottom, 10)
+            .allowsHitTesting(false)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 20))
+      }
+      .clipShape(RoundedRectangle(cornerRadius: 22))
       HStack(spacing: 5) {
         ForEach(Grade.allCases, id: \.self) { grade in
           HStack(spacing: 2) {
@@ -50,19 +124,72 @@ struct MountainMap: View {
             Text(grade.rawValue)
           }
         }
-      }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65)
-      Link(
-        "© OpenStreetMap contributors · OpenSkiMap",
-        destination: URL(string: "https://www.openstreetmap.org/copyright")!
-      ).font(.caption2)
+        if terrain { Text("↟ Lift").foregroundStyle(.orange) }
+      }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
+      HStack(spacing: 5) {
+        Link(
+          "© OpenStreetMap contributors · OpenSkiMap",
+          destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+        if terrain {
+          Link(
+            "Terrain © NRCan",
+            destination: URL(
+              string: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")!)
+        }
+      }.font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
     }
-    .sheet(isPresented: $full) {
+    .task(id: resort) {
+      relief = nil
+      selected = initialSelection
+      standard = expanded ? initialStandard : !live && !points.isEmpty
+      do {
+        let data = try await ReliefCache.shared.load(Resort.all[resort].name)
+        try Task.checkCancellation()
+        relief = data
+      } catch { if !Task.isCancelled { unavailable = true } }
+    }
+    .sheet(isPresented: $searching) {
       NavigationStack {
-        MountainMap(resort: resort, points: points, live: live, expanded: true)
-          .padding(.horizontal, 8).background(mountainBackground)
-          .navigationTitle(Resort.all[resort].name).navigationBarTitleDisplayMode(.inline)
-          .toolbar { Button("Done") { full = false } }
-      }.presentationDragIndicator(.hidden)
+        List {
+          Picker("Difficulty", selection: $grade) {
+            Text("All trails and lifts").tag(nil as String?)
+            ForEach(Grade.allCases, id: \.self) { g in Text(g.rawValue).tag(Optional(g.rawValue)) }
+            Text("Lift").tag(Optional("Lift"))
+          }
+          if let relief {
+            ForEach(
+              relief.features.filter { item in
+                (grade == nil || grade == item.level)
+                  && (query.isEmpty || item.name.localizedCaseInsensitiveContains(query))
+              }.sorted { $0.name < $1.name }
+            ) { item in
+              Button {
+                selected = item.id
+                searching = false
+              } label: {
+                VStack(alignment: .leading) {
+                  Text(item.name).font(.headline)
+                  Text("\(item.level) · \(Int(item.length)) m · \(Int(item.vertical)) m vertical")
+                    .font(.caption).foregroundStyle(muted)
+                }
+              }
+            }
+          }
+        }.mountainList().navigationTitle("Trails & lifts")
+          .searchable(text: $query, prompt: "Search this mountain")
+          .toolbar { Button("Done") { searching = false } }
+      }
+    }
+    .fullScreenCover(isPresented: $full) {
+      NavigationStack {
+        MountainMap(
+          resort: resort, points: points, live: live, expanded: true, initialSelection: selected,
+          initialStandard: standard
+        )
+        .padding(.horizontal, 8).background(mountainBackground)
+        .navigationTitle(Resort.all[resort].name).navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Done") { full = false } }
+      }
     }
   }
   func action(_ title: String, _ icon: String, perform: @escaping () -> Void) -> some View {
@@ -70,6 +197,40 @@ struct MountainMap: View {
       Image(systemName: icon).font(.headline).frame(width: 44, height: 44).alpineGlass().background(
         mountainRow.opacity(0.85), in: Circle())
     }.buttonStyle(.plain).accessibilityLabel(title)
+  }
+}
+
+private struct ElevationChart: View {
+  let feature: Feature
+  var body: some View {
+    Canvas { context, size in
+      let points = feature.path
+      guard let first = points.first, feature.length > 0 else { return }
+      let bottom = points.map(\.z).min() ?? first.z
+      var distance: Float = 0
+      var previous = first
+      var path = Path()
+      for (index, p) in points.enumerated() {
+        distance += simd_distance(previous, p)
+        let x = size.width * CGFloat(distance / feature.length)
+        let y = size.height * (1 - CGFloat((p.z - bottom) / max(1, feature.vertical)))
+        if index == 0 {
+          path.move(to: CGPoint(x: x, y: y))
+        } else {
+          path.addLine(to: CGPoint(x: x, y: y))
+        }
+        previous = p
+      }
+      context.stroke(path, with: .color(blue), lineWidth: 2)
+      path.addLine(to: CGPoint(x: size.width, y: size.height))
+      path.addLine(to: CGPoint(x: 0, y: size.height))
+      path.closeSubpath()
+      context.fill(
+        path,
+        with: .linearGradient(
+          Gradient(colors: [blue.opacity(0.55), blue.opacity(0.04)]),
+          startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+    }.accessibilityLabel("Estimated elevation profile")
   }
 }
 

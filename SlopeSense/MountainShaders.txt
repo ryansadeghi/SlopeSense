@@ -1,0 +1,40 @@
+#include <metal_stdlib>
+using namespace metal;
+struct Camera { float4 x, y, z, screen; };
+float4 project(float3 point, constant Camera& c) {
+  float4 p = float4(point, 1);
+  return float4(dot(c.x,p), dot(c.y,p), dot(c.z,p), 1);
+}
+struct Surface { float4 position [[position]]; float2 uv; };
+vertex Surface mountain(uint i [[vertex_id]], constant Camera& c [[buffer(0)]],
+                        device const float4* grid [[buffer(1)]]) {
+  return { project(grid[i].xyz,c), float2(i % 257, i / 257) / 256.0 };
+}
+fragment half4 snow(Surface in [[stage_in]], texture2d<half> relief [[texture(0)]]) {
+  constexpr sampler s(filter::linear, address::clamp_to_edge);
+  return relief.sample(s,in.uv);
+}
+
+struct Segment { float4 a,b,color; };
+struct Ribbon { float4 position [[position]]; float4 color; float4 local; };
+vertex Ribbon path(uint i [[vertex_id]], uint j [[instance_id]], constant Camera& c [[buffer(0)]],
+                   device const Segment* lines [[buffer(1)]], constant float4& style [[buffer(2)]]) {
+  Segment line = lines[j];
+  float4 a = project(line.a.xyz,c), b = project(line.b.xyz,c);
+  float2 delta = (b.xy-a.xy)*c.screen.xy;
+  float len = max(length(delta),0.001);
+  float2 unit = delta/len;
+  float radius = line.a.w + style.x;
+  float along = (i & 1) ? len + radius : -radius;
+  float side = (i & 2) ? radius : -radius;
+  float4 pos = float4(a.xy+(unit*along+float2(-unit.y,unit.x)*side)/c.screen.xy,
+                      ((i & 1) ? b.z : a.z)-0.002,1);
+  float4 color = style.y > 0 ? float4(1,1,1,style.y) : line.color;
+  return {pos, color, float4(along,side,len,radius)};
+}
+fragment float4 stroke(Ribbon in [[stage_in]]) {
+  float4 r = in.local;
+  float dist = length(float2(r.x-clamp(r.x,0.0,r.z),r.y));
+  if (dist>r.w) discard_fragment();
+  return float4(in.color.rgb, in.color.a * smoothstep(0.0,0.5,r.w-dist));
+}
