@@ -16,7 +16,7 @@ private struct Projection {
   let device: MTLDevice
   let queue: MTLCommandQueue
   let surface, path: MTLRenderPipelineState
-  let depth, overlay: MTLDepthStencilState
+  let depth, overlay, routeOverlay: MTLDepthStencilState
   let indices: MTLBuffer
   private var lastTexture: (URL, MTLTexture)?
   func reliefTexture(_ url: URL) throws -> MTLTexture {
@@ -55,6 +55,8 @@ private struct Projection {
     depth = device.makeDepthStencilState(descriptor: state)!
     state.isDepthWriteEnabled = false
     overlay = device.makeDepthStencilState(descriptor: state)!
+    state.depthCompareFunction = .always
+    routeOverlay = device.makeDepthStencilState(descriptor: state)!
     var triangles = [UInt32]()
     for y in 0..<256 {
       for x in 0..<256 {
@@ -73,6 +75,8 @@ struct TerrainView: UIViewRepresentable {
   let points: [TrackPoint]
   let reset: Int
   let locate: Bool
+  let onPan: () -> Void
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
   @Binding var selection: Int?
   @Binding var unavailable: Bool
 
@@ -86,7 +90,9 @@ struct TerrainView: UIViewRepresentable {
     return canvas
   }
   func updateUIView(_ canvas: TerrainCanvas, context: Context) {
-    canvas.update(points, reset: reset, locate: locate, selection: selection)
+    canvas.onPan = onPan
+    canvas.update(
+      points, reset: reset, locate: locate, selection: selection, reduceMotion: reduceMotion)
   }
 }
 
@@ -98,7 +104,13 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
   private var angle: Float = -0.28, pitch: Float = 0.82, zoom: Float = 1
   private var choice: Int?, lastReset = 0, count = 0
   private var labels = [UILabel]()
+  private var completed = [MTLBuffer]()
   private var route = [Segment]()
+  private let marker = rideMarker()
+  private var position: Vector?
+  private var following = false
+  private var transition: (from: Vector, to: Vector, start: CFTimeInterval)?
+  var onPan: (() -> Void)?
   var selected: ((Int?) -> Void)?
 
   func configure(_ relief: Relief, name: String) throws {
@@ -139,6 +151,9 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
       addSubview(label)
       labels.append(label)
     }
+    marker.isHidden = true
+    addSubview(marker)
+    preferredFramesPerSecond = 30
     setNeedsDisplay()
   }
   private func buffer<T>(_ data: [T]) -> MTLBuffer? {
@@ -146,36 +161,54 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
     return data.withUnsafeBytes { device?.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
   }
 
-  func update(_ points: [TrackPoint], reset: Int, locate: Bool, selection: Int?) {
+  private func stopMotion() {
+    transition = nil
+    isPaused = true
+    enableSetNeedsDisplay = true
+  }
+
+  func update(_ points: [TrackPoint], reset: Int, locate: Bool, selection: Int?, reduceMotion: Bool)
+  {
     guard model != nil else { return }
-    if count != points.count {
-      // Reproject just the newly appended GPS points. The last segment is the pin.
+    let changed = count != points.count
+    let acquire = locate && (!following || reset != lastReset)
+    following = locate
+    if changed {
+      // Keep completed segments on the GPU. Only replace the last chunk at each fix.
       if points.count < count {
+        completed.removeAll()
         route.removeAll()
         count = 0
-      } else if !route.isEmpty {
-        route.removeLast()
       }
       let tail = points.dropFirst(max(0, count - 1))
       count = points.count
       for (a, b) in zip(tail, tail.dropFirst()) where !b.gap {
         route.append(Segment(model.point(a), model.point(b), Quad(1, 0.31, 0, 1), 3))
+        if route.count == 256, let chunk = buffer(route) {
+          completed.append(chunk)
+          route.removeAll(keepingCapacity: true)
+        }
       }
-      if let last = points.last {
-        let p = model.point(last)
-        route.append(Segment(p, p + Vector(0.1, 0, 0), Quad(1, 0.31, 0, 1), 6))
-      }
+      position = points.last.map(model.point)
       track = buffer(route)
     }
-    if lastReset != reset {
-      lastReset = reset
+    if !locate || reduceMotion { stopMotion() }
+    if lastReset != reset && !locate {
       angle = -0.28
       pitch = 0.82
       focus = model.center
       zoom = 1
-      if locate, let fix = points.last {
-        focus = model.point(fix)
-        zoom = model.span / 750
+    }
+    lastReset = reset
+    if locate, let position, acquire || changed {
+      if acquire { zoom = min(24, max(1, model.span * 1.1 / 480)) }
+      if acquire || reduceMotion || points.last?.gap == true || window == nil {
+        stopMotion()
+        focus = position
+      } else {
+        transition = (focus, position, CACurrentMediaTime())
+        enableSetNeedsDisplay = false
+        isPaused = false
       }
     }
     if choice != selection {
@@ -217,12 +250,21 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
       pitch = min(1.05, max(0, pitch - Float(delta.y) * 0.006))
       setNeedsDisplay()
     } else {
+      if following {
+        stopMotion()
+        following = false
+        onPan?()
+      }
       pan(-Float(delta.x), -Float(delta.y))
     }
   }
   private func magnify(_ factor: Float, at point: CGPoint) {
     let old = zoom
     zoom = min(24, max(0.85, zoom * factor))
+    if following {
+      setNeedsDisplay()
+      return
+    }
     let ratio = zoom / old - 1
     pan(Float(point.x - bounds.midX) * ratio, Float(point.y - bounds.midY) * ratio)
   }
@@ -284,6 +326,11 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
       let cmd = gpu.queue.makeCommandBuffer(),
       let encoder = cmd.makeRenderCommandEncoder(descriptor: pass)
     else { return }
+    if let motion = transition {
+      let t = min(1, Float((CACurrentMediaTime() - motion.start) / 0.42))
+      focus = motion.from + (motion.to - motion.from) * (t * t * (3 - 2 * t))
+      if t >= 1 { stopMotion() }
+    }
     var camera = projection
     encoder.setVertexBytes(&camera, length: MemoryLayout<Projection>.stride, index: 0)
     encoder.setRenderPipelineState(gpu.surface)
@@ -295,7 +342,7 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
       indexBuffer: gpu.indices, indexBufferOffset: 0)
     encoder.setRenderPipelineState(gpu.path)
     encoder.setDepthStencilState(gpu.overlay)
-    for case let lines? in [paths, highlight, track] {
+    func render(_ lines: MTLBuffer) {
       encoder.setVertexBuffer(lines, offset: 0, index: 1)
       for style in [Quad(0.85, 0.87, 0, 0), Quad.zero] {
         var value = style
@@ -305,6 +352,12 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
           instanceCount: lines.length / MemoryLayout<Segment>.stride)
       }
     }
+    if let paths { render(paths) }
+    if let highlight { render(highlight) }
+    // Keep the recorded path readable across ridges and sparse GPS samples.
+    encoder.setDepthStencilState(gpu.routeOverlay)
+    for chunk in completed { render(chunk) }
+    if let track { render(track) }
     encoder.endEncoding()
     cmd.present(drawable)
     cmd.commit()
@@ -312,6 +365,11 @@ final class TerrainCanvas: MTKView, UIGestureRecognizerDelegate {
       CGRect(x: 0, y: 0, width: 165, height: 62),
       CGRect(x: bounds.width - 65, y: 0, width: 65, height: 116),
     ]
+    marker.isHidden = position == nil
+    if let position {
+      marker.center = camera.project(position)
+      frames.append(marker.frame)
+    }
     var shown = 0
     var names = Set<String>()
     labels.forEach { $0.isHidden = true }

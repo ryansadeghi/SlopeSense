@@ -298,6 +298,7 @@ struct Dashboard: View {
           if tab == 1 {
             MountainMap(
               resort: resort, points: recorder.points, live: recorder.meter != nil,
+              paused: recorder.paused,
               expanded: true, dashboard: true, mountain: $selected,
               bottomInset: panelHeight, panelOpen: panelOpen)
           }
@@ -310,6 +311,12 @@ struct Dashboard: View {
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
           .padding(.bottom, MountainMotion.dockHeight)
+          .onChange(of: recorder.meter?.ride.id) { ride in
+            if ride != nil { panelOpen = false }
+          }
+          .onChange(of: recorder.paused) { paused in
+            if !paused && recorder.meter != nil { panelOpen = false }
+          }
       }
       .toolbar(.hidden, for: .navigationBar)
     }

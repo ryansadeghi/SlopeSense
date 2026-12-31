@@ -72,3 +72,11 @@ The map fills the Slopes tab. Keep it mounted when moving the panel so the camer
 Swipe up from the handle or statistics, or tap the handle, for the full list. Swipe down on the panel header or tap the handle again to collapse. Before a ride the compact row shows season totals. While recording it shows current speed, peak speed and vertical. Expand to see distance, elapsed time and run count. Scroll the history separately. Tap a recorded ride to review it. Design preview still disables recording.
 
 Test the shared scheme's testPanelGestures, testTrailMap and testRecordRide on iPhone simulators. Check that the panel clears the dock and that moving the map does not change tabs.
+
+## Live ride camera
+
+Start ride collapses the panel and waits for a valid GPS fix. Both maps zoom to a local view of about 480 metres, then move the camera using the same accepted points as the recorder. A blue dot marks the last fix. The orange line extends with each update and breaks across pauses or long gaps. With no GPS fix, there is no estimated movement. Beyond the bundled terrain the camera uses Apple Maps, whose basemap may need a connection.
+
+Drag to explore, select a trail or use the scope to see the mountain without stopping recording. The outlined arrow resumes follow and restores the local zoom. A filled blue arrow indicates follow mode. Resume re-enables follow. Finish resets the camera. The 3D view uploads new route segments in chunks and only animates between nearby readings. Reduce Motion disables camera interpolation.
+
+Run testRecordRide on a simulator for a moving synthetic GPS route, manual pan, recenter, switching maps, pause, resume and reopening the saved route.

@@ -54,6 +54,27 @@ actor TrailCache {
   }
 }
 
+// Use the same accepted GPS point for the marker, camera and recorded line.
+// A separate MapKit location feed could lead or lag the saved route.
+@MainActor func rideMarker() -> UIView {
+  let halo = UIView(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
+  halo.isUserInteractionEnabled = false
+  halo.isAccessibilityElement = true
+  halo.accessibilityLabel = "Ride position"
+  halo.backgroundColor = UIColor.systemBlue.withAlphaComponent(0.22)
+  halo.layer.cornerRadius = 18
+  let core = UIView(frame: halo.bounds.insetBy(dx: 7, dy: 7))
+  core.layer.cornerRadius = 11
+  core.layer.borderWidth = 3
+  core.layer.borderColor = UIColor.white.cgColor
+  core.layer.shadowOpacity = 0.32
+  core.layer.shadowRadius = 3
+  core.layer.shadowOffset = CGSize(width: 0, height: 1)
+  core.backgroundColor = .systemBlue
+  halo.addSubview(core)
+  return halo
+}
+
 struct TrailMap: UIViewRepresentable {
   @EnvironmentObject var touches: MapTouches
   let resort: Int
@@ -61,6 +82,7 @@ struct TrailMap: UIViewRepresentable {
   var live = false
   var recenter = 0
   var follow = false
+  var onPan: () -> Void = {}
   @Environment(\.accessibilityReduceMotion) var reduced
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -68,6 +90,12 @@ struct TrailMap: UIViewRepresentable {
     let map = MKMapView()
     touches.views.add(map)
     map.delegate = context.coordinator
+    let pan = UIPanGestureRecognizer(
+      target: context.coordinator, action: #selector(Coordinator.pan(_:)))
+    pan.delegate = context.coordinator
+    pan.cancelsTouchesInView = false
+    pan.maximumNumberOfTouches = 1
+    map.addGestureRecognizer(pan)
     let config = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
     config.pointOfInterestFilter = .excludingAll
     map.preferredConfiguration = config
@@ -82,25 +110,42 @@ struct TrailMap: UIViewRepresentable {
     if owner.resort != resort {
       owner.load(resort, on: map)
     }
+    owner.onPan = onPan
+    let newFix = owner.drawn != points.count
+    let reset = owner.recenter != recenter
+    let acquire = follow && (!owner.following || reset)
+    owner.recenter = recenter
+    owner.following = follow
     owner.draw(points, on: map, live: live)
-    if owner.recenter != recenter {
-      owner.recenter = recenter
-      if follow, let point = points.last {
+    if follow, let point = points.last {
+      if acquire {
         map.setRegion(
-          .init(center: point.coordinate, latitudinalMeters: 850, longitudinalMeters: 850),
-          animated: !reduced)
-      } else {
-        owner.fit(map, animated: !reduced)
+          .init(center: point.coordinate, latitudinalMeters: 480, longitudinalMeters: 480),
+          animated: !reduced && map.window != nil)
+      } else if newFix {
+        map.setCenter(point.coordinate, animated: !reduced && !point.gap)
       }
+    } else if reset {
+      owner.fit(map, animated: !reduced)
     }
   }
 
-  final class Coordinator: NSObject, MKMapViewDelegate {
+  final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
     var resort = -1, recenter = 0
+    var following = false
+    var onPan: (() -> Void)?
+    @objc func pan(_ gesture: UIPanGestureRecognizer) {
+      if following && gesture.state == .began { onPan?() }
+    }
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
     private var labels = [MKPointAnnotation]()
     private var bounds = MKMapRect.null
     private var track = [MKPolyline]()
-    private var drawn = 0
+    private(set) var drawn = 0
+    private var labelsVisible = false
     private let dot = MKPointAnnotation()
     private var routeBounds = MKMapRect.null
     private var reviewing = false
@@ -110,6 +155,7 @@ struct TrailMap: UIViewRepresentable {
       map.removeOverlays(map.overlays)
       map.removeAnnotations(map.annotations)
       labels = []
+      labelsVisible = false
       bounds = .null
       track = []
       drawn = 0
@@ -148,7 +194,7 @@ struct TrailMap: UIViewRepresentable {
           layer.title = grade.rawValue
           map.insertOverlay(layer, at: 0)
         }
-        self.fit(map, animated: false)
+        if self.drawn == 0 { self.fit(map, animated: false) }
         self.updateLabels(map)
       }
     }
@@ -206,13 +252,19 @@ struct TrailMap: UIViewRepresentable {
     func mapView(_ map: MKMapView, regionDidChangeAnimated animated: Bool) { updateLabels(map) }
     private func updateLabels(_ map: MKMapView) {
       let show = map.region.span.latitudeDelta < 0.015
+      guard !labels.isEmpty, show != labelsVisible else { return }
+      labelsVisible = show
       if show { map.addAnnotations(labels) } else { map.removeAnnotations(labels) }
     }
     func mapView(_ map: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
       if annotation === dot {
         let view = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
-        view.image = UIImage(systemName: "circle.inset.filled")?.withTintColor(
-          .systemOrange, renderingMode: .alwaysOriginal)
+        let marker = rideMarker()
+        view.bounds = marker.bounds
+        view.addSubview(marker)
+        view.zPriority = .max
+        view.accessibilityLabel = reviewing ? "Route end" : "Ride position"
+        marker.accessibilityLabel = view.accessibilityLabel
         view.displayPriority = .required
         return view
       }

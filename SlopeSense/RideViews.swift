@@ -17,6 +17,7 @@ struct MountainMap: View {
   let resort: Int
   var points: [TrackPoint] = []
   var live = false
+  var paused = false
   var expanded = false
   var dashboard = false
   var mountain: Binding<Int>?
@@ -27,7 +28,7 @@ struct MountainMap: View {
   var initialStandard = false
   @State private var full = false
   @State private var reset = 0
-  @State private var follow = false
+  @State private var follow = true
 
   @State private var relief: Relief?
   @State private var selected: Int?
@@ -36,15 +37,29 @@ struct MountainMap: View {
   @State private var searching = false
   @State private var query = ""
   @State private var grade: String?
-  var terrain: Bool { !standard && !unavailable }
+  private var following: Bool { live && follow && !points.isEmpty }
+  private var outsideTerrain: Bool {
+    guard live, let fix = points.last, let relief else { return false }
+    let p = relief.point(fix)
+    return max(abs(p.x), abs(p.y)) > Float(relief.area.width) * 0.39
+  }
+  var terrain: Bool { !standard && !unavailable && !(following && outsideTerrain) }
+  private func explore() {
+    guard live else { return }
+    if outsideTerrain && following { standard = true }
+    follow = false
+  }
   var body: some View {
     VStack(spacing: 8) {
       ZStack {
         if !terrain {
-          TrailMap(resort: resort, points: points, live: live, recenter: reset, follow: follow)
+          TrailMap(
+            resort: resort, points: points, live: live, recenter: reset, follow: following,
+            onPan: explore)
         } else if let relief {
           TerrainView(
-            relief: relief, resort: resort, points: points, reset: reset, locate: follow,
+            relief: relief, resort: resort, points: points, reset: reset, locate: following,
+            onPan: explore,
             selection: $selected, unavailable: $unavailable
           ).id(resort)
         } else {
@@ -81,7 +96,9 @@ struct MountainMap: View {
           HStack(spacing: 6) {
             Button {
               selected = nil
-              standard.toggle()
+              let wasTerrain = terrain
+              if outsideTerrain && !wasTerrain { explore() }
+              standard = wasTerrain
             } label: {
               Label(terrain ? "3D" : "Map", systemImage: terrain ? "mountain.2.fill" : "map.fill")
                 .font(.subheadline.bold()).padding(.horizontal, 15).frame(height: 44)
@@ -101,22 +118,21 @@ struct MountainMap: View {
           }
           action("Fit map", "scope") {
             selected = nil
-            follow = false
+            explore()
             reset += 1
           }
           if dashboard && !panelOpen {
             action("Map legend", "info.circle") { legend = true }
           }
           if live && !points.isEmpty && !panelOpen {
-            action("Show my position", "location.fill") {
-              if let last = points.last, let relief {
-                let p = relief.point(last)
-                if max(abs(p.x), abs(p.y)) > Float(relief.area.width) * 0.39 { standard = true }
-              }
+            action("Show my position", following ? "location.fill" : "location") {
               selected = nil
               follow = true
               reset += 1
             }
+            .foregroundStyle(following ? blue : Color.white)
+            .accessibilityValue(following ? "Following" : "Explore")
+            .accessibilityHint("Zoom to your location and follow the ride")
           }
         }.padding(10)
       }
@@ -151,14 +167,29 @@ struct MountainMap: View {
       .clipShape(RoundedRectangle(cornerRadius: dashboard ? 0 : 22).inset(by: dashboard ? -80 : 0))
       if !dashboard { mapKey }
     }
+    .onChange(of: live) { active in
+      follow = true
+      selected = nil
+      if !active { reset += 1 }
+    }
+    .onChange(of: paused) { stopped in
+      if !stopped && live {
+        selected = nil
+        follow = true
+        reset += 1
+      }
+    }
+    .onChange(of: selected) { item in
+      if live && item != nil { explore() }
+    }
     .sheet(isPresented: $legend) {
       VStack(spacing: 20) {
         Text("Trail difficulty").font(.headline)
         mapKey
         Text(
-          "Tap a trail or lift for its profile. Pinch to zoom, twist to rotate, or drag with two fingers to tilt."
+          "Your route is orange. Pan to explore and tap the arrow to follow again. Tap a trail or lift for its profile. Pinch to zoom, twist to rotate, or drag with two fingers to tilt."
         ).font(.subheadline).foregroundStyle(muted)
-      }.padding().presentationDetents([.height(225)]).presentationDragIndicator(.visible)
+      }.padding().presentationDetents([.height(285), .large]).presentationDragIndicator(.visible)
     }
     .task(id: resort) {
       relief = nil
