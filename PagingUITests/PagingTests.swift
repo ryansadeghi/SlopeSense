@@ -24,7 +24,7 @@ final class PagingTests: XCTestCase {
     check("Home")
     point(0.8, 0.18).press(forDuration: 0.04, thenDragTo: point(0.13, 0.18))
     check("Slopes")
-    point(0.8, 0.14).press(forDuration: 0.04, thenDragTo: point(0.13, 0.14))
+    app.buttons["Profile"].firstMatch.tap()
     check("Profile")
     point(0.8, 0.62).press(forDuration: 0.04, thenDragTo: point(0.13, 0.62))
     check("Profile")
@@ -103,15 +103,13 @@ extension PagingTests {
     XCTAssertTrue(close.waitForExistence(timeout: 5))
     close.tap()
     app.buttons["Fit map"].firstMatch.tap()
-    let expand = app.buttons["Expand trail map"].firstMatch
-    XCTAssertTrue(expand.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Expand ride panel"].firstMatch.exists)
     XCTAssertTrue(app.buttons["Start ride"].firstMatch.exists)
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.36)).press(
       forDuration: 0.15,
       thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.36)))
     XCTAssertTrue(app.buttons["Slopes"].firstMatch.isSelected)
-    expand.tap()
-    XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
+
     let terrain = app.otherElements["terrainMap"].firstMatch
     XCTAssertTrue(terrain.waitForExistence(timeout: 5))
     terrain.pinch(withScale: 1.5, velocity: 1)
@@ -120,8 +118,26 @@ extension PagingTests {
     XCTAssertTrue(app.buttons["Show 3D terrain"].firstMatch.waitForExistence(timeout: 5))
     app.buttons["Show 3D terrain"].firstMatch.tap()
     XCTAssertTrue(terrain.waitForExistence(timeout: 5))
-    app.buttons["Done"].firstMatch.tap()
-    XCTAssertTrue(expand.waitForExistence(timeout: 5))
+  }
+
+  func testPanelGestures() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-isolatedUITest", "-openSlopes"]
+    app.launch()
+    let handle = app.buttons["Expand ride panel"].firstMatch
+    XCTAssertTrue(handle.waitForExistence(timeout: 12))
+    handle.swipeUp()
+    let collapse = app.buttons["Collapse ride panel"].firstMatch
+    XCTAssertTrue(collapse.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Log a day"].firstMatch.exists)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "Ride panel"
+    shot.lifetime = .keepAlways
+    add(shot)
+    collapse.swipeDown()
+    XCTAssertTrue(handle.waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Start ride"].firstMatch.isHittable)
   }
 }
 
@@ -150,10 +166,7 @@ extension PagingTests {
       app.buttons["Finish"].firstMatch.tap()
       app.buttons["Finish & save"].firstMatch.tap()
       XCTAssertTrue(start.waitForExistence(timeout: 5))
-      // On smaller screens the newest ride starts below the floating dock.
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.73)).press(
-        forDuration: 0.08,
-        thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)))
+      app.buttons["Expand ride panel"].firstMatch.tap()
       let ride = app.buttons.matching(NSPredicate(format: "label CONTAINS 'km/h top'")).firstMatch
       XCTAssertTrue(ride.waitForExistence(timeout: 5))
       ride.tap()

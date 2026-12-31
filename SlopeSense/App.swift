@@ -254,21 +254,13 @@ struct Dashboard: View {
     }.lineLimit(1).minimumScaleFactor(0.65).contentShape(Rectangle())
   }
   var stats: some View {
-    HStack {
-      metric(
-        demo
-          ? 12
-          : Set(
-            season.map { day in
-              var calendar = Calendar(identifier: .gregorian)
-              calendar.timeZone = TimeZone(identifier: "America/Vancouver")!
-              return calendar.startOfDay(for: day.date)
-            }
-          ).count, "Days")
+    let totals = SeasonTotals(season, preview: demo)
+    return HStack {
+      metric(totals.days, "Days")
       Spacer()
-      metric(demo ? 86 : season.reduce(0) { $0 + $1.runs }, "Runs")
+      metric(totals.runs, "Runs")
       Spacer()
-      metric(demo ? 24810 : season.reduce(0) { $0 + $1.vertical }, "Vertical")
+      metric(totals.vertical, "Vertical")
     }.padding(.trailing, 11)
   }
   func metric(_ n: Int, _ title: String) -> some View {
@@ -296,87 +288,87 @@ struct Dashboard: View {
       Button("Refresh") { Task { await refresh() } }
     }
   }
+  @State private var panelOpen = false
+  @State private var panelHeight: CGFloat = 154
   var slopes: some View {
     NavigationStack {
-      List {
-        Section {
-          VStack(spacing: 12) {
-            if let meter = recorder.meter {
-              Text(Resort.all[meter.ride.resort].name).font(.headline)
-            } else {
-              Picker("Mountain", selection: $selected) {
-                ForEach(Resort.all.indices, id: \.self) { i in Text(Resort.all[i].name).tag(i) }
-              }.pickerStyle(.menu).labelsHidden().font(.headline)
-            }
-            Group {
-              if tab == 1 {
-                MountainMap(
-                  resort: recorder.meter?.ride.resort ?? selected, points: recorder.points,
-                  live: recorder.meter != nil
-                )
-              } else {
-                Color.clear
+      GeometryReader { geometry in
+        let resort = recorder.meter?.ride.resort ?? selected
+        ZStack(alignment: .bottom) {
+          if tab == 1 {
+            MountainMap(
+              resort: resort, points: recorder.points, live: recorder.meter != nil,
+              expanded: true, dashboard: true, mountain: $selected,
+              bottomInset: panelHeight, panelOpen: panelOpen)
+          }
+          RidePanel(
+            recorder: recorder, resort: resort, demo: demo,
+            totals: SeasonTotals(season, preview: demo),
+            available: geometry.size.height, expanded: $panelOpen, headerHeight: $panelHeight
+          ) {
+            rideHistory
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+          .padding(.bottom, MountainMotion.dockHeight)
+      }
+      .toolbar(.hidden, for: .navigationBar)
+    }
+  }
+  var rideHistory: some View {
+    List {
+      if !demo && !recorder.history.isEmpty {
+        Section("Recorded rides") {
+          ForEach(recorder.history) { ride in
+            NavigationLink {
+              RideReview(ride: ride, files: recorder.files)
+            } label: {
+              VStack(alignment: .leading, spacing: 5) {
+                Text(Resort.all[ride.resort].name).font(.headline)
+                Text(ride.date.formatted()).font(.subheadline).foregroundStyle(muted)
+                Text(
+                  String(
+                    format: "%.2f km · %d m vertical · %.1f km/h top",
+                    ride.distance / 1000, Int(ride.vertical), ride.peak)
+                ).font(.footnote)
               }
-            }.frame(height: recorder.meter == nil ? 448 : 330)
-            if !demo || recorder.meter != nil {
-              RecordingControls(recorder: recorder, resort: selected)
             }
-          }.buttonStyle(.borderless)
-        }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-        if !demo && !recorder.history.isEmpty {
-          Section("Recorded rides") {
-            ForEach(recorder.history) { ride in
-              NavigationLink {
-                RideReview(ride: ride, files: recorder.files)
-              } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                  Text(Resort.all[ride.resort].name).font(.headline)
-                  Text(ride.date.formatted()).font(.subheadline).foregroundStyle(muted)
-                  Text(
-                    String(
-                      format: "%.2f km · %d m vertical · %.1f km/h top",
-                      ride.distance / 1000, Int(ride.vertical), ride.peak)
-                  ).font(.footnote)
-                }
-              }
-            }.onDelete { indices in
-              indices.map { recorder.history[$0] }.forEach(recorder.delete)
-            }
-          }.listRowBackground(mountainRow)
-        }
-        Section("This season") {
-          stats.padding(.vertical, 6)
-          Button("Log a day") { panel = .log }.disabled(demo)
-        }.listRowBackground(mountainRow)
-        if demo {
-          Text("Turn off Design preview in Profile to log your own days.").listRowBackground(
-            mountainRow)
-        } else {
-          Section("Ski days") {
-            if entries.isEmpty {
-              Text("Add a ski day to start your season totals.").foregroundStyle(muted)
-            }
-            ForEach(entries) { day in
-              VStack(alignment: .leading) {
-                Text(Resort.all[day.resort].name).font(.headline)
-                Text(day.date, style: .date)
-                Text("\(day.runs) runs · \(day.vertical) m vertical").foregroundStyle(muted)
-              }
-            }.onDelete { indices in
-              var items = entries
-              items.remove(atOffsets: indices)
-              journal = (try? JSONEncoder().encode(items)) ?? journal
-            }
-          }.listRowBackground(mountainRow)
-        }
-        Section(mountain.name) {
-          Link("Mountain report", destination: mountain.feeds.report)
-          Button("View cameras") {
-            withAnimation(reduced ? nil : MountainMotion.snap) { tab = 0 }
+          }.onDelete { indices in
+            indices.map { recorder.history[$0] }.forEach(recorder.delete)
           }
         }.listRowBackground(mountainRow)
-      }.mountainList().navigationTitle("Slopes").navigationBarTitleDisplayMode(.inline)
-    }
+      }
+      Section("This season") {
+        if recorder.meter != nil { stats.padding(.vertical, 6) }
+        Button("Log a day") { panel = .log }.disabled(demo)
+      }.listRowBackground(mountainRow)
+      if demo {
+        Text("Turn off Design preview in Profile to log your own days.").listRowBackground(
+          mountainRow)
+      } else {
+        Section("Ski days") {
+          if entries.isEmpty {
+            Text("Add a ski day to start your season totals.").foregroundStyle(muted)
+          }
+          ForEach(entries) { day in
+            VStack(alignment: .leading) {
+              Text(Resort.all[day.resort].name).font(.headline)
+              Text(day.date, style: .date)
+              Text("\(day.runs) runs · \(day.vertical) m vertical").foregroundStyle(muted)
+            }
+          }.onDelete { indices in
+            var items = entries
+            items.remove(atOffsets: indices)
+            journal = (try? JSONEncoder().encode(items)) ?? journal
+          }
+        }.listRowBackground(mountainRow)
+      }
+      Section(mountain.name) {
+        Link("Mountain report", destination: mountain.feeds.report)
+        Button("View cameras") {
+          withAnimation(reduced ? nil : MountainMotion.snap) { tab = 0 }
+        }
+      }.listRowBackground(mountainRow)
+    }.mountainList()
   }
   var profile: some View {
     NavigationStack {

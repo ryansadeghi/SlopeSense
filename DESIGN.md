@@ -49,7 +49,7 @@ These are small simulator samples against live servers. The metric includes the 
 
 ## Trails and recorded rides
 
-Slopes opens a 3D terrain map. Drag to pan, pinch or double-tap to zoom, twist to rotate and drag with two fingers to adjust tilt. Tap a line or label for details, or find a named segment or lift with the search button. Expand for an estimated elevation profile. The scope resets the camera. The 3D button switches to Apple Maps, which also handles locations outside the local terrain and opens by default when reviewing a recorded route. Swipe elsewhere or on the dock to switch pages. Green circles cover novice and easy, blue squares intermediate, black diamonds advanced, purple double diamonds expert, and grey covers unrated or freeride segments. Check signs and resort reports for actual openings.
+Slopes opens a 3D terrain map. Drag to pan, pinch or double-tap to zoom, twist to rotate and drag with two fingers to adjust tilt. Tap a line or label for details, or find a named segment or lift with the search button. Selecting a segment shows its estimated elevation profile. The scope resets the camera. The 3D button switches to Apple Maps, which also handles locations outside the local terrain and opens by default when reviewing a recorded route. Swipe the dock to switch pages while the map is open. Green circles cover novice and easy, blue squares intermediate, black diamonds advanced, purple double diamonds expert, and grey covers unrated or freeride segments. Check signs and resort reports for actual openings.
 
 The app ships compact extracts of operating downhill line features from the 30 December 2026 [OpenSkiMap runs export](https://tiles.openskimap.org/geojson/runs.geojson). Trail data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The four JSON extracts in SlopeSense are distributed under that license. Refresh from the repository root with `python3 Tools/trails.py /path/to/runs.geojson`. Keep the full export outside the repository. The app decodes each selected resort once, groups paths by grade and displays labels at close zoom. Basemap tiles use MapKit and may require internet.
 
@@ -64,3 +64,11 @@ The Metal view draws a 257 × 257 height grid per resort with 1.25× vertical ex
 Lift geometry © OpenStreetMap contributors via the [OpenSkiMap lifts export](https://tiles.openskimap.org/geojson/lifts.geojson), distributed under ODbL 1.0 as part of the terrain JSON files. The terrain grids and shaded textures use [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), including the Canadian Digital Elevation Model from Natural Resources Canada. Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
 For regeneration, use Python with numpy and Pillow installed and run `python3 Tools/terrain.py /path/to/lifts.geojson`. Validate all four grids and trail bounds with `python3 Tools/test_terrain.py`. Keep the full lift export out of Git.
+
+## Slopes ride panel
+
+The map fills the Slopes tab. Keep it mounted when moving the panel so the camera stays where the skier left it. Tap the info button for the legend and attribution. The dock stays available while the panel moves.
+
+Swipe up from the handle or statistics, or tap the handle, for the full list. Swipe down on the panel header or tap the handle again to collapse. Before a ride the compact row shows season totals. While recording it shows current speed, peak speed and vertical. Expand to see distance, elapsed time and run count. Scroll the history separately. Tap a recorded ride to review it. Design preview still disables recording.
+
+Test the shared scheme's testPanelGestures, testTrailMap and testRecordRide on iPhone simulators. Check that the panel clears the dock and that moving the map does not change tabs.

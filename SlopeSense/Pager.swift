@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum MountainMotion {
+  static let dockHeight: CGFloat = 68
   static let snap = Animation.interactiveSpring(
     response: 0.34, dampingFraction: 0.88, blendDuration: 0.1)
 }
@@ -29,7 +30,7 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
       .frame(height: proxy.size.height)
       .offset(x: -width * position)
       .frame(width: width, alignment: .leading)
-      .clipped()
+      .clipShape(PageBounds())
       .contentShape(Rectangle())
       .environmentObject(mapTouches)
       .simultaneousGesture(pan(span: width, page: true))
@@ -96,7 +97,14 @@ struct MountainPager<Home: View, Slopes: View, Profile: View>: View {
           }
         }
       }.contentShape(Rectangle()).highPriorityGesture(pan(span: step))
-    }.frame(height: 48).padding(5).alpineGlass(.dock).padding(.horizontal, 21)
-      .padding(.vertical, 5).frame(maxWidth: 540)
+    }.frame(height: MountainMotion.dockHeight - 20).padding(5).alpineGlass(.dock).padding(
+      .horizontal, 21
+    )
+    .padding(.vertical, 5).frame(maxWidth: 540)
   }
+}
+
+// Allow the terrain and panel background to extend under the status bar and dock.
+struct PageBounds: Shape {
+  func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: 0, dy: -180)) }
 }

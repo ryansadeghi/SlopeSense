@@ -18,6 +18,11 @@ struct MountainMap: View {
   var points: [TrackPoint] = []
   var live = false
   var expanded = false
+  var dashboard = false
+  var mountain: Binding<Int>?
+  var bottomInset: CGFloat = 0
+  var panelOpen = false
+  @State private var legend = false
   var initialSelection: Int?
   var initialStandard = false
   @State private var full = false
@@ -46,8 +51,33 @@ struct MountainMap: View {
           mountainRow.overlay { ProgressView() }
         }
       }
+      .padding(.top, dashboard ? -72 : 0)
+      .overlay(alignment: .top) {
+        if dashboard {
+          LinearGradient(
+            colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom
+          )
+          .frame(height: 90).offset(y: -72).allowsHitTesting(false)
+        }
+      }
+      .padding(.bottom, dashboard && !terrain ? bottomInset : 0)
       .overlay(alignment: .topLeading) {
-        if !unavailable {
+        if dashboard, let mountain {
+          Menu {
+            Picker("Mountain", selection: mountain) {
+              ForEach(Resort.all.indices, id: \.self) { i in Text(Resort.all[i].name).tag(i) }
+            }
+          } label: {
+            HStack(spacing: 8) {
+              Text(Resort.all[resort].name).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
+              if !live { Image(systemName: "chevron.down").font(.caption.bold()) }
+            }.padding(.horizontal, 16).frame(height: 44)
+              .background(mountainRow.opacity(0.94), in: Capsule())
+          }.disabled(live).padding(.leading, 14).padding(.top, 8).padding(.trailing, 72)
+        }
+      }
+      .overlay(alignment: .topLeading) {
+        if !unavailable && !panelOpen {
           HStack(spacing: 6) {
             Button {
               selected = nil
@@ -61,7 +91,7 @@ struct MountainMap: View {
             if terrain && relief != nil {
               action("Find trails and lifts", "magnifyingglass") { searching = true }
             }
-          }.padding(10)
+          }.padding(10).padding(.top, dashboard ? 50 : 0)
         }
       }
       .overlay(alignment: .topTrailing) {
@@ -74,7 +104,10 @@ struct MountainMap: View {
             follow = false
             reset += 1
           }
-          if live && !points.isEmpty {
+          if dashboard && !panelOpen {
+            action("Map legend", "info.circle") { legend = true }
+          }
+          if live && !points.isEmpty && !panelOpen {
             action("Show my position", "location.fill") {
               if let last = points.last, let relief {
                 let p = relief.point(last)
@@ -107,36 +140,25 @@ struct MountainMap: View {
             }.buttonStyle(.plain).accessibilityLabel("Close details")
           }.padding(.leading, 14).padding(.vertical, 9)
             .background(mountainBackground.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
-            .padding(10)
-        } else if terrain {
+            .padding(10).padding(.bottom, bottomInset)
+        } else if terrain && !dashboard {
           Text("Tap a trail  ·  Two fingers to tilt or rotate")
             .font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 7)
             .background(mountainRow.opacity(0.88), in: Capsule()).padding(.bottom, 10)
             .allowsHitTesting(false)
         }
       }
-      .clipShape(RoundedRectangle(cornerRadius: 22))
-      HStack(spacing: 5) {
-        ForEach(Grade.allCases, id: \.self) { grade in
-          HStack(spacing: 2) {
-            Text(grade.symbol).foregroundColor(Color(grade.color))
-              .background(grade == .black ? Color.white.clipShape(Circle()) : nil)
-            Text(grade.rawValue)
-          }
-        }
-        if terrain { Text("↟ Lift").foregroundStyle(.orange) }
-      }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
-      HStack(spacing: 5) {
-        Link(
-          "© OpenStreetMap contributors · OpenSkiMap",
-          destination: URL(string: "https://www.openstreetmap.org/copyright")!)
-        if terrain {
-          Link(
-            "Terrain © NRCan",
-            destination: URL(
-              string: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")!)
-        }
-      }.font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+      .clipShape(RoundedRectangle(cornerRadius: dashboard ? 0 : 22).inset(by: dashboard ? -80 : 0))
+      if !dashboard { mapKey }
+    }
+    .sheet(isPresented: $legend) {
+      VStack(spacing: 20) {
+        Text("Trail difficulty").font(.headline)
+        mapKey
+        Text(
+          "Tap a trail or lift for its profile. Pinch to zoom, twist to rotate, or drag with two fingers to tilt."
+        ).font(.subheadline).foregroundStyle(muted)
+      }.padding().presentationDetents([.height(225)]).presentationDragIndicator(.visible)
     }
     .task(id: resort) {
       relief = nil
@@ -192,6 +214,31 @@ struct MountainMap: View {
       }
     }
   }
+  private var mapKey: some View {
+    VStack(spacing: 10) {
+      HStack(spacing: 5) {
+        ForEach(Grade.allCases, id: \.self) { grade in
+          HStack(spacing: 2) {
+            Text(grade.symbol).foregroundColor(Color(grade.color))
+              .background(grade == .black ? Color.white.clipShape(Circle()) : nil)
+            Text(grade.rawValue)
+          }
+        }
+        if terrain { Text("↟ Lift").foregroundStyle(.orange) }
+      }.font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6)
+      HStack(spacing: 5) {
+        Link(
+          "© OpenStreetMap contributors · OpenSkiMap",
+          destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+        if terrain {
+          Link(
+            "Terrain © NRCan",
+            destination: URL(
+              string: "https://github.com/tilezen/joerd/blob/master/docs/attribution.md")!)
+        }
+      }.font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+    }
+  }
   func action(_ title: String, _ icon: String, perform: @escaping () -> Void) -> some View {
     Button(action: perform) {
       Image(systemName: icon).font(.headline).frame(width: 44, height: 44).alpineGlass().background(
@@ -238,6 +285,7 @@ struct RideNumbers: View {
   let ride: Ride
   var current: Double?
   var seconds: Double
+  var compact = false
   var body: some View {
     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 14) {
       metric(
@@ -245,9 +293,11 @@ struct RideNumbers: View {
         String(format: "%.1f", current ?? ride.distance * 3.6 / max(1, seconds)))
       metric("Top km/h", String(format: "%.1f", ride.peak))
       metric("Vertical", "\(Int(ride.vertical)) m")
-      metric("Distance", String(format: "%.2f km", ride.distance / 1000))
-      metric("Time", Duration.seconds(Int(seconds)).formatted(.time(pattern: .hourMinuteSecond)))
-      metric("Runs", "\(ride.runs)")
+      if !compact {
+        metric("Distance", String(format: "%.2f km", ride.distance / 1000))
+        metric("Time", Duration.seconds(Int(seconds)).formatted(.time(pattern: .hourMinuteSecond)))
+        metric("Runs", "\(ride.runs)")
+      }
     }
   }
   func metric(_ name: String, _ value: String) -> some View {
@@ -261,9 +311,14 @@ struct RideNumbers: View {
 struct RecordingControls: View {
   @ObservedObject var recorder: Recorder
   let resort: Int
+  var compact = false
   @State private var ending = false
+  @Environment(\.verticalSizeClass) private var sizeClass
   var body: some View {
-    VStack(spacing: 12) {
+    let layout =
+      sizeClass == .compact
+      ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 12))
+    layout {
       if let meter = recorder.meter {
         Label(
           recorder.paused ? "Paused" : recorder.locating ? "Waiting for GPS…" : "Recording",
@@ -272,7 +327,7 @@ struct RecordingControls: View {
         TimelineView(.periodic(from: .now, by: 1)) { clock in
           RideNumbers(
             ride: meter.ride, current: recorder.paused ? 0 : meter.liveSpeed(at: clock.date),
-            seconds: recorder.elapsed(clock.date))
+            seconds: recorder.elapsed(clock.date), compact: compact)
         }
         HStack {
           Button(recorder.paused ? "Resume" : "Pause") {
@@ -319,7 +374,7 @@ struct RideReview: View {
         }
       }.padding()
     }.background(mountainBackground).navigationTitle(Resort.all[ride.resort].name)
-      .navigationBarTitleDisplayMode(.inline)
+      .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
       .task {
         do { route = try await Task.detached { try files.route(ride.id) }.value } catch {
           failed = true
