@@ -33,7 +33,8 @@ struct Dashboard: View {
   @AppStorage("cache") var cache = Data()
   @State var reports = [Int: Report]()
   @StateObject private var session = CameraSession()
-  @State var tab = 0
+  @StateObject private var recorder = Recorder()
+  @State var tab = ProcessInfo.processInfo.arguments.contains("-openSlopes") ? 1 : 0
   @State var panel: Panel?
   @State var loading = false
   @State var failed = Set<Int>()
@@ -41,7 +42,9 @@ struct Dashboard: View {
   @Environment(\.accessibilityReduceMotion) var reduced
   var demo: Bool { preview || ProcessInfo.processInfo.arguments.contains("-designPreview") }
   var entries: [Day] { (try? JSONDecoder().decode([Day].self, from: journal)) ?? [] }
-  var season: [Day] { entries.filter { Day.season($0.date) == Day.season(Date()) } }
+  var season: [Day] {
+    (entries + recorder.history.map(\.day)).filter { Day.season($0.date) == Day.season(Date()) }
+  }
   var mountain: Resort { Resort.all[selected] }
   var others: [Int] { Resort.all.indices.filter { $0 != selected && favourites & (1 << $0) != 0 } }
   func weather(_ i: Int) -> Report? { demo ? Report.samples[i] : reports[i] }
@@ -75,6 +78,19 @@ struct Dashboard: View {
       mountainBackground.ignoresSafeArea()
       MountainPager(tab: $tab, home: home, slopes: slopes, profile: profile)
     }.environmentObject(session).foregroundStyle(.white).tint(blue)
+      .alert(
+        "Ride tracking",
+        isPresented: Binding(
+          get: { recorder.problem != nil },
+          set: { if !$0 { recorder.problem = nil } })
+      ) {
+        Button("OK") { recorder.problem = nil }
+        Button("Settings") {
+          UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+        }
+      } message: {
+        Text(recorder.problem ?? "")
+      }
       .sheet(item: $panel) { p in
         NavigationStack {
           switch p {
@@ -107,7 +123,9 @@ struct Dashboard: View {
       .task {
         reports = (try? JSONDecoder().decode([Int: Report].self, from: cache)) ?? [:]
         await refresh()
-      }.onChange(of: phase) { state in if state == .active { Task { await refresh() } } }
+      }.onChange(of: phase) { state in
+        if state == .active { Task { await refresh() } } else { recorder.checkpoint() }
+      }
   }
   var home: some View {
     ScrollView {
@@ -237,7 +255,16 @@ struct Dashboard: View {
   }
   var stats: some View {
     HStack {
-      metric(demo ? 12 : season.count, "Days")
+      metric(
+        demo
+          ? 12
+          : Set(
+            season.map { day in
+              var calendar = Calendar(identifier: .gregorian)
+              calendar.timeZone = TimeZone(identifier: "America/Vancouver")!
+              return calendar.startOfDay(for: day.date)
+            }
+          ).count, "Days")
       Spacer()
       metric(demo ? 86 : season.reduce(0) { $0 + $1.runs }, "Runs")
       Spacer()
@@ -272,6 +299,51 @@ struct Dashboard: View {
   var slopes: some View {
     NavigationStack {
       List {
+        Section {
+          VStack(spacing: 12) {
+            if let meter = recorder.meter {
+              Text(Resort.all[meter.ride.resort].name).font(.headline)
+            } else {
+              Picker("Mountain", selection: $selected) {
+                ForEach(Resort.all.indices, id: \.self) { i in Text(Resort.all[i].name).tag(i) }
+              }.pickerStyle(.menu).labelsHidden().font(.headline)
+            }
+            Group {
+              if tab == 1 {
+                MountainMap(
+                  resort: recorder.meter?.ride.resort ?? selected, points: recorder.points,
+                  live: recorder.meter != nil
+                )
+              } else {
+                Color.clear
+              }
+            }.frame(height: recorder.meter == nil ? 448 : 330)
+            if !demo || recorder.meter != nil {
+              RecordingControls(recorder: recorder, resort: selected)
+            }
+          }.buttonStyle(.borderless)
+        }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        if !demo && !recorder.history.isEmpty {
+          Section("Recorded rides") {
+            ForEach(recorder.history) { ride in
+              NavigationLink {
+                RideReview(ride: ride, files: recorder.files)
+              } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                  Text(Resort.all[ride.resort].name).font(.headline)
+                  Text(ride.date.formatted()).font(.subheadline).foregroundStyle(muted)
+                  Text(
+                    String(
+                      format: "%.2f km · %d m vertical · %.1f km/h top",
+                      ride.distance / 1000, Int(ride.vertical), ride.peak)
+                  ).font(.footnote)
+                }
+              }
+            }.onDelete { indices in
+              indices.map { recorder.history[$0] }.forEach(recorder.delete)
+            }
+          }.listRowBackground(mountainRow)
+        }
         Section("This season") {
           stats.padding(.vertical, 6)
           Button("Log a day") { panel = .log }.disabled(demo)
@@ -303,7 +375,7 @@ struct Dashboard: View {
             withAnimation(reduced ? nil : MountainMotion.snap) { tab = 0 }
           }
         }.listRowBackground(mountainRow)
-      }.mountainList().navigationTitle("Slopes")
+      }.mountainList().navigationTitle("Slopes").navigationBarTitleDisplayMode(.inline)
     }
   }
   var profile: some View {
@@ -325,6 +397,13 @@ struct Dashboard: View {
           ).font(.footnote).foregroundStyle(muted)
         }.listRowBackground(mountainRow)
         Section("SlopeSense") {
+          Text(
+            "Ride routes stay on this iPhone. GPS estimates include lifts and traverses. Other trails include unrated and freeride terrain. Check posted signs and resort reports for closures."
+          )
+          Text(
+            "Terrain via Mapzen and Natural Resources Canada. Contains information licensed under the Open Government Licence – Canada. Distances and elevation profiles are estimates for mapped segments."
+          )
+          Link("Trail data · OpenSkiMap", destination: URL(string: "https://openskimap.org/")!)
           Text("Ski days are stored on this iPhone. The season starts July 1.")
           Link("Weather data by Open-Meteo", destination: URL(string: "https://open-meteo.com/")!)
           Link(
